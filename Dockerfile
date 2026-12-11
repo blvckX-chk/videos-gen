@@ -122,6 +122,10 @@ USER root
 # Les tests et pytest.ini sont déjà dans l'image (COPY backend/ du runtime) :
 # il ne manque que le lanceur. Versions figées, comme requirements-dev.txt.
 RUN pip install --no-cache-dir pytest==8.3.3 pytest-asyncio==0.24.0
+# Le Dockerfile lui-même : un test vérifie que la version de FFmpeg épinglée
+# correspond toujours à l'image de base. Sans ce fichier, ce garde-fou ne peut
+# pas s'exécuter là où il compte le plus, c'est-à-dire dans l'image.
+COPY Dockerfile /app/Dockerfile
 # La persistance des tests vit hors du volume de production.
 ENV KORA_STORAGE_DIR=/tmp/kora-tests
 USER kora

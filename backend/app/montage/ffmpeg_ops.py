@@ -309,6 +309,12 @@ async def concat_dissolve(parts: list[Path], durations: list[float], out: Path,
         gout = out.parent / f"{out.stem}.g{gi // _MAX_XFADE_INPUTS:03d}.mp4"
         total = await _dissolve_chain(chunk, chunk_dur, gout, fps=fps, d=d,
                                       varied=varied, offset_index=gi)
+        # Sur FFmpeg 5.1 (version de l'image de production), `acrossfade` sur un
+        # lot court peut n'émettre aucune trame audio : le conteneur sort alors
+        # SANS piste son, et sans erreur. La recombinaison des lots échoue
+        # ensuite sur « [0:a] matches no streams », et tout l'album est perdu.
+        # Même principe que pour les plans : on vérifie, on répare.
+        await ensure_audio(gout, total)
         groups.append(gout)
         group_durations.append(total)
 

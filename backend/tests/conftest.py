@@ -115,12 +115,23 @@ def dimensions(path: Path) -> tuple[int, int]:
 
 
 def integrated_loudness(path: Path) -> float | None:
-    """Loudness intégré mesuré par ffmpeg (filtre ebur128), en LUFS."""
+    """Loudness intégré mesuré, en LUFS (None si indéterminable).
+
+    On lit la sortie JSON de `loudnorm` plutôt que les lignes de `ebur128` :
+    celles-ci changent de forme d'une version de FFmpeg à l'autre, et un
+    relevé par expression régulière y attrapait une valeur de trame (0.0 LUFS,
+    impossible) au lieu du résumé.
+    """
     res = subprocess.run(
-        ["ffmpeg", "-nostats", "-i", str(path), "-filter_complex",
-         "ebur128=framelog=quiet", "-f", "null", "-"],
+        ["ffmpeg", "-nostats", "-i", str(path),
+         "-af", "loudnorm=print_format=json", "-f", "null", "-"],
         capture_output=True, text=True)
-    m = re.findall(r"I:\s*(-?\d+\.\d+)\s*LUFS", res.stderr)
+    m = re.findall(r'"input_i"\s*:\s*"(-?[\d.]+|-inf)"', res.stderr)
+    if m:
+        return None if m[-1] == "-inf" else float(m[-1])
+    # Repli : résumé d'ebur128, en ne lisant que le bloc « Summary ».
+    resume = res.stderr.split("Summary:")[-1] if "Summary:" in res.stderr else ""
+    m = re.findall(r"I:\s*(-?\d+\.\d+)\s*LUFS", resume)
     return float(m[-1]) if m else None
 
 
