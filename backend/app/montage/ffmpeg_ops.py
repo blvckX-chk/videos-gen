@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from pathlib import Path
 
 logger = logging.getLogger("videos_gen.montage")
@@ -64,6 +65,26 @@ async def duration_of(path: Path) -> float | None:
         return float(json.loads(out or b"{}")["format"]["duration"])
     except Exception:  # noqa: BLE001
         return None
+
+
+#: Volume crête en dessous duquel une piste est considérée comme silencieuse.
+_SILENCE_DB = -70.0
+
+
+async def max_volume(path: Path) -> float | None:
+    """Volume crête de la piste audio, en dB (None si indéterminable).
+
+    Sert à reconnaître une piste intégralement silencieuse — un montage de
+    photos sans musique ni voix off n'a que du silence, et le silence ne se
+    normalise pas (voir `mix_tracks`)."""
+    proc = await asyncio.create_subprocess_exec(
+        "ffmpeg", "-i", str(path), "-af", "volumedetect",
+        "-f", "null", "-",
+        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
+    _, err = await proc.communicate()
+    m = re.findall(r"max_volume:\s*(-?\d+(?:\.\d+)?) dB",
+                   (err or b"").decode(errors="replace"))
+    return float(m[-1]) if m else None
 
 
 async def has_audio(path: Path) -> bool:
@@ -372,12 +393,25 @@ async def mix_tracks(video_in: Path, out: Path, *, voice: Path | None = None,
     elif voice_i is not None:
         sources.append("[vo]")
 
+    # `loudnorm` analyse par fenêtres de 3 s. Sur une piste intégralement
+    # silencieuse plus courte que cela, il émet des valeurs NaN et l'encodeur
+    # AAC s'arrête : TOUT le montage est perdu, avec un message illisible.
+    # Cas réel : un montage d'une seule photo, sans musique ni voix off.
+    # Normaliser le silence n'a de toute façon aucun sens, on s'en abstient.
+    normalise = True
+    if voice is None and music is None:
+        crete = await max_volume(video_in)
+        normalise = crete is not None and crete > _SILENCE_DB
+        if not normalise:
+            logger.info("Piste muette : normalisation de loudness ignorée (%s)",
+                        video_in.name)
+    loud = ",loudnorm=I=-14:TP=-1.5:LRA=11" if normalise else ""
+
     if len(sources) > 1:
         fc.append(f"{''.join(sources)}amix=inputs={len(sources)}:"
-                  f"duration=first:dropout_transition=0,"
-                  f"loudnorm=I=-14:TP=-1.5:LRA=11[aout]")
+                  f"duration=first:dropout_transition=0{loud}[aout]")
     else:
-        fc.append("[src]loudnorm=I=-14:TP=-1.5:LRA=11[aout]")
+        fc.append(f"[src]anull{loud}[aout]")
 
     cmd += ["-filter_complex", ";".join(fc),
             "-map", "0:v:0", "-map", "[aout]",
