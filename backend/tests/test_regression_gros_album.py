@@ -96,6 +96,52 @@ async def test_un_lot_unique_reste_concatenable(photo_wide: Path,
     assert len(audio_streams(out)) == 1
 
 
+async def test_le_son_des_rushes_survit_aux_fondus(video_with_audio: Path,
+                                                   out_dir: Path) -> None:
+    """Distinction essentielle : « porte une piste son » n'est pas « a du son ».
+
+    Le filet de sécurité répare un assemblage muet en y ajoutant du silence.
+    Il évite la panne, mais il masquerait une perte du son des rushes. Ce test
+    vérifie que le son d'origine est bien là, pas seulement une piste vide.
+    """
+    parts: list[Path] = []
+    for i in range(4):
+        p = out_dir / f"r{i}.mp4"
+        await ops.normalize_video(video_with_audio, p, w=W, h=H, fps=FPS,
+                                  duration=1.5, in_point=i * 0.2)
+        parts.append(p)
+
+    out = out_dir / "rushes.mp4"
+    await ops.concat_dissolve(parts, [1.5] * 4, out, fps=FPS, varied=True)
+
+    assert len(audio_streams(out)) == 1
+    crete = await ops.max_volume(out)
+    assert crete is not None and crete > ops._SILENCE_DB, (
+        f"L'assemblage mesure {crete} dB : le son des rushes a été perdu et "
+        "remplacé par du silence.")
+
+
+async def test_les_fondus_ne_decalent_pas_l_audio(video_with_audio: Path,
+                                                  out_dir: Path) -> None:
+    """L'audio doit faire la même durée que la vidéo, sinon il dérive."""
+    parts: list[Path] = []
+    for i in range(3):
+        p = out_dir / f"s{i}.mp4"
+        await ops.normalize_video(video_with_audio, p, w=W, h=H, fps=FPS,
+                                  duration=2.0)
+        parts.append(p)
+
+    out = out_dir / "sync.mp4"
+    await ops.concat_dissolve(parts, [2.0] * 3, out, fps=FPS)
+
+    from conftest import probe
+    flux = {s["codec_type"]: float(s.get("duration") or 0.0)
+            for s in probe(out)["streams"]}
+    assert abs(flux["video"] - flux["audio"]) < 0.25, (
+        f"Vidéo {flux['video']:.2f} s contre audio {flux['audio']:.2f} s : "
+        "l'audio n'est pas calé sur les fondus.")
+
+
 def test_la_verification_des_lots_ne_peut_pas_etre_retiree() -> None:
     """Garde-fou de code : sans cette vérification, le défaut revient, et il
     ne se voit pas en local sur FFmpeg 6.x."""

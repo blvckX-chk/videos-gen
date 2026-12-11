@@ -335,8 +335,13 @@ async def _dissolve_chain(parts: list[Path], durations: list[float], out: Path,
         cmd += ["-i", str(p)]
 
     fc: list[str] = []
-    v_cur, a_cur = "[0:v]", "[0:a]"
+    v_cur = "[0:v]"
     acc = durations[0]
+    #: position de début de chaque plan sur la timeline, et durée du fondu à
+    #: son entrée et à sa sortie — l'audio suivra exactement ces valeurs.
+    starts = [0.0]
+    fades_in = [0.0]
+    fades_out = [0.0] * len(parts)
     for i in range(1, len(parts)):
         # le fondu ne peut dépasser la moitié du plus court des deux plans
         di = max(0.1, min(d, durations[i] / 2, durations[i - 1] / 2))
@@ -345,14 +350,51 @@ async def _dissolve_chain(parts: list[Path], durations: list[float], out: Path,
                 if varied else "fade")
         fc.append(f"{v_cur}[{i}:v]xfade=transition={kind}:duration={di:.3f}:"
                   f"offset={offset:.3f}[v{i}]")
-        fc.append(f"{a_cur}[{i}:a]acrossfade=d={di:.3f}:c1=tri:c2=tri[a{i}]")
-        v_cur, a_cur = f"[v{i}]", f"[a{i}]"
+        v_cur = f"[v{i}]"
+        starts.append(offset)
+        fades_in.append(di)
+        fades_out[i - 1] = di
         acc = acc + durations[i] - di
 
+    # Audio : chaque plan est posé à sa position sur la timeline, avec un fondu
+    # linéaire à l'entrée et à la sortie, puis les pistes sont sommées.
+    #
+    # On n'enchaîne PAS des `acrossfade` : sur FFmpeg 5.1 (version de l'image de
+    # production), une telle chaîne peut n'émettre aucune trame audio dès que
+    # les plans sont nombreux et courts. Le fichier sort alors sans piste son et
+    # sans erreur — montage muet, ou recollage des lots impossible. Placer puis
+    # sommer donne le même résultat sonore (deux fondus linéaires se somment à
+    # 1) de façon identique d'une version à l'autre, et cale l'audio exactement
+    # sur les positions des fondus vidéo.
+    labels: list[str] = []
+    for i in range(len(parts)):
+        chain = [f"[{i}:a]atrim=0:{durations[i]:.3f}", "asetpts=PTS-STARTPTS"]
+        if fades_in[i] > 0:
+            chain.append(f"afade=t=in:curve=tri:st=0:d={fades_in[i]:.3f}")
+        if fades_out[i] > 0:
+            st = max(0.0, durations[i] - fades_out[i])
+            chain.append(f"afade=t=out:curve=tri:st={st:.3f}:d={fades_out[i]:.3f}")
+        if starts[i] > 0:
+            chain.append(f"adelay={int(round(starts[i] * 1000))}:all=1")
+        fc.append(",".join(chain) + f"[a{i}]")
+        labels.append(f"[a{i}]")
+
+    if len(labels) > 1:
+        fc.append(f"{''.join(labels)}amix=inputs={len(labels)}:"
+                  f"duration=longest:normalize=0[aout]")
+        a_out = "[aout]"
+    else:
+        a_out = "[a0]"
+
     cmd += ["-filter_complex", ";".join(fc),
-            "-map", v_cur, "-map", a_cur,
-            "-r", str(fps), *_VENC, *_AENC, *_MUX, str(out)]
+            "-map", v_cur, "-map", a_out,
+            "-r", str(fps), "-t", f"{acc:.3f}",
+            *_VENC, *_AENC, *_MUX, str(out)]
     await _run(*cmd)
+    # Filet de sécurité : quelle que soit la version de FFmpeg, on ne livre
+    # jamais un assemblage sans piste son (le mixage et le recollage en
+    # dépendent).
+    await ensure_audio(out, acc)
     return acc
 
 
