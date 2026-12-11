@@ -1,0 +1,5 @@
+# Dépendances de test uniquement — jamais installées dans l'image de production
+# (voir le stage « test » du Dockerfile et scripts/test-in-image.sh).
+-r requirements.txt
+pytest==8.3.3
+pytest-asyncio==0.24.0

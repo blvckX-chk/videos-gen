@@ -11,23 +11,34 @@ suffisant pour le volume cible (< 20 vidéos/semaine). Postgres plus tard au sca
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 import threading
 import time
 from pathlib import Path
 from typing import Any
 
-# storage/ à la racine du dépôt (cohérent avec render.service.storage_root)
-_DB_PATH = Path(__file__).resolve().parents[2] / "storage" / "kora.db"
 _conn: sqlite3.Connection | None = None
 _lock = threading.Lock()
+
+
+def _db_path() -> Path:
+    """Emplacement de la base — `storage/` à la racine du dépôt par défaut.
+
+    Résolu à l'ouverture et non à l'import, afin que `KORA_STORAGE_DIR` soit
+    pris en compte (tests isolés). Même racine que `render.assets.storage_root`.
+    """
+    override = os.environ.get("KORA_STORAGE_DIR")
+    root = Path(override) if override else Path(__file__).resolve().parents[2] / "storage"
+    return root / "kora.db"
 
 
 def _c() -> sqlite3.Connection:
     global _conn
     if _conn is None:
-        _DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-        _conn = sqlite3.connect(str(_DB_PATH), check_same_thread=False)
+        path = _db_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _conn = sqlite3.connect(str(path), check_same_thread=False)
         _conn.execute("PRAGMA journal_mode=WAL")
         _conn.execute(
             "CREATE TABLE IF NOT EXISTS kv ("

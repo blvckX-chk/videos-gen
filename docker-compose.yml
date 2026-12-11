@@ -9,6 +9,10 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      # Explicite : le Dockerfile porte aussi un stage « test » (runtime +
+      # pytest), qui serait sinon construit par défaut car il vient en dernier.
+      # La production ne doit pas embarquer les dépendances de test.
+      target: runtime
     image: kora-backend:latest
     env_file:
       - path: backend/.env

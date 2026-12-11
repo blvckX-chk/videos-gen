@@ -7,6 +7,7 @@ dont chaque shot a besoin (page entière ou case rognée), on les met dans
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import cv2
@@ -22,8 +23,15 @@ _PANEL_WIDTH = 1200
 
 
 def storage_root() -> Path:
-    root = Path(__file__).resolve().parents[3] / "storage"
-    root.mkdir(exist_ok=True)
+    """Racine de la persistance : médias, rendus, assets, base SQLite.
+
+    `KORA_STORAGE_DIR` permet de la déplacer — indispensable pour que la suite
+    de tests travaille dans un dossier jetable au lieu de polluer la
+    persistance réelle. Non définie (cas de la production), on retombe sur
+    `storage/` à la racine du dépôt."""
+    override = os.environ.get("KORA_STORAGE_DIR")
+    root = Path(override) if override else Path(__file__).resolve().parents[3] / "storage"
+    root.mkdir(parents=True, exist_ok=True)
     return root
 
 

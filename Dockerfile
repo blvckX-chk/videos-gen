@@ -98,7 +98,32 @@ USER kora
 
 WORKDIR /app/backend
 EXPOSE 8000
+
 HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 \
   CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health').getcode()==200 else 1)"
 
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+
+# --------------------------------------------------------------------------- #
+# Stage 3 — image de test : le runtime de production, plus pytest.
+#
+# Pourquoi un stage dédié : les tests média ne prouvent rien s'ils tournent sur
+# une autre version de FFmpeg que la production (deux pannes audio en sont
+# issues). Ils doivent donc s'exécuter DANS cette image, pas à côté.
+# L'image de production, elle, n'embarque pas pytest : c'est le rôle du
+# `target: runtime` déclaré dans docker-compose.yml.
+#
+#   docker build --target test -t kora-backend:test .
+#   docker run --rm kora-backend:test
+# ou, plus simplement : scripts/test-in-image.sh
+# --------------------------------------------------------------------------- #
+FROM runtime AS test
+USER root
+# Les tests et pytest.ini sont déjà dans l'image (COPY backend/ du runtime) :
+# il ne manque que le lanceur. Versions figées, comme requirements-dev.txt.
+RUN pip install --no-cache-dir pytest==8.3.3 pytest-asyncio==0.24.0
+# La persistance des tests vit hors du volume de production.
+ENV KORA_STORAGE_DIR=/tmp/kora-tests
+USER kora
+WORKDIR /app/backend
+CMD ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider"]
