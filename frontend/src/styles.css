@@ -565,8 +565,25 @@ audio { filter: invert(0.92) hue-rotate(180deg); }
 .badge.running { border-color: var(--accent-2); color: var(--accent-2); }
 .badge.succeeded { background: #2f5c35; border-color: #2f5c35; color: #d8f0da; }
 .badge.failed { background: #5c2a1f; border-color: #5c2a1f; color: #f3d6cd; }
+.badge.queued { border-color: var(--border); color: var(--muted); }
 .mt-preview { width: 100%; max-width: 420px; border-radius: 12px;
   border: 1px solid var(--border); display: block; margin-bottom: 10px; background: #000; }
+
+/* Aperçu rapide / rendu complet : deux actions de poids différent, côte à côte. */
+.mt-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+  margin-top: 14px; }
+.mt-actions button, .mt-actions a { margin-top: 0; }
+
+/* Barre d'avancement : le pourcentage est aussi écrit en clair juste en
+   dessous, car une barre seule ne dit rien à un lecteur d'écran. */
+.mt-progress { height: 8px; border-radius: 999px; background: var(--bg);
+  border: 1px solid var(--border); overflow: hidden; }
+.mt-progress-fill { height: 100%; background: var(--accent);
+  border-radius: 999px; transition: width .4s ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mt-progress-fill { transition: none; }
+}
 
 @media (max-width: 560px) {
   .clip-card { flex-wrap: wrap; }

@@ -138,13 +138,17 @@ export default function MontageStudio() {
   }
 
   // ---- rendu ----
-  async function render() {
+  // `quality` vaut "preview" (basse définition, quelques secondes, pour juger
+  // l'ordre et le rythme) ou "final" (le livrable).
+  async function render(quality = "final") {
     if (!tl.clips.length) { setError("Ajoute au moins un plan."); return; }
-    setError(null); setBusy(true); setJob(null);
+    setError(null); setBusy(quality); setJob(null);
+    clearInterval(poller.current);
     try {
       const payload = {
         timeline: { ...tl, narration: tl.narration || null },
         remove_watermark: noWatermark,
+        quality,
       };
       const j = await api.montage.render(payload);
       setJob(j);
@@ -156,8 +160,17 @@ export default function MontageStudio() {
             clearInterval(poller.current); setBusy(false);
           }
         } catch { clearInterval(poller.current); setBusy(false); }
-      }, 1500);
+      }, quality === "preview" ? 700 : 1500);
     } catch (e) { setError(e.message); setBusy(false); }
+  }
+
+  // Temps restant en clair : « 2 min 10 » parle, « 130 » non.
+  function formatEta(s) {
+    if (s === null || s === undefined || s < 0) return null;
+    if (s < 60) return `${Math.max(1, Math.round(s))} s`;
+    const m = Math.floor(s / 60);
+    const r = Math.round(s % 60);
+    return r ? `${m} min ${r}` : `${m} min`;
   }
 
   return (
@@ -366,16 +379,27 @@ export default function MontageStudio() {
         </label>
       )}
 
-      <button className="primary" onClick={render} disabled={busy || !tl.clips.length}
-        style={{ marginTop: 14 }}>
-        {busy ? "Montage en cours…" : "🎬 Monter la vidéo"}
-      </button>
+      <div className="mt-actions">
+        <button className="ghost" onClick={() => render("preview")}
+          disabled={!!busy || !tl.clips.length}>
+          {busy === "preview" ? "Aperçu en cours…" : "⚡ Aperçu rapide"}
+        </button>
+        <button className="primary" onClick={() => render("final")}
+          disabled={!!busy || !tl.clips.length}>
+          {busy === "final" ? "Montage en cours…" : "🎬 Monter la vidéo"}
+        </button>
+      </div>
+      <p className="muted small-text" style={{ marginTop: 6 }}>
+        L'aperçu rend en basse définition, en quelques secondes : de quoi juger
+        l'ordre, le rythme et les titres avant d'engager le rendu complet.
+      </p>
 
       {/* ----- Suivi du job ----- */}
       {job && (
         <div className="mt-job">
           <div className="mt-job-head">
             <span className={`badge ${job.status}`}>{job.status}</span>
+            {job.quality === "preview" && <span className="badge">aperçu</span>}
             <span className="muted small-text">{job.step}</span>
             {job.clips_total > 0 && job.status === "running" && (
               <span className="muted small-text">
@@ -383,11 +407,52 @@ export default function MontageStudio() {
               </span>
             )}
           </div>
+
+          {(job.status === "running" || job.status === "queued") && (
+            <>
+              <div className="mt-progress" role="progressbar"
+                aria-valuenow={Math.round(job.progress || 0)}
+                aria-valuemin={0} aria-valuemax={100}
+                aria-label="Avancement du rendu">
+                <div className="mt-progress-fill"
+                  style={{ width: `${Math.max(2, job.progress || 0)}%` }} />
+              </div>
+              <div className="mt-job-head" style={{ marginTop: 6 }}>
+                <span className="small-text">{Math.round(job.progress || 0)} %</span>
+                {formatEta(job.eta_seconds) && (
+                  <span className="muted small-text">
+                    reste ~{formatEta(job.eta_seconds)}
+                  </span>
+                )}
+                {job.queue_position > 0 && (
+                  <span className="muted small-text">
+                    {job.queue_position === 1
+                      ? "prochain dans la file"
+                      : `${job.queue_position}ᵉ dans la file`}
+                  </span>
+                )}
+                {job.clips_reused > 0 && (
+                  <span className="muted small-text">
+                    {job.clips_reused} plan{job.clips_reused > 1 ? "s" : ""} repris
+                  </span>
+                )}
+              </div>
+            </>
+          )}
+
           {job.error && <div className="banner error">{job.error}</div>}
           {job.video_url && (
             <>
               <video className="mt-preview" src={job.video_url} controls playsInline />
-              <a className="ghost small" href={job.video_url} download>⬇ Télécharger</a>
+              <div className="mt-actions">
+                <a className="ghost small" href={job.video_url} download>⬇ Télécharger</a>
+                {job.quality === "preview" && (
+                  <button className="primary small" onClick={() => render("final")}
+                    disabled={!!busy}>
+                    🎬 Lancer le rendu complet
+                  </button>
+                )}
+              </div>
             </>
           )}
         </div>

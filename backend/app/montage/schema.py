@@ -98,14 +98,41 @@ class MontageJobStatus(str, Enum):
     FAILED = "failed"
 
 
+class RenderQuality(str, Enum):
+    """Deux profils de rendu pour le même montage.
+
+    `PREVIEW` sert à juger l'ordre, le rythme et les titres en quelques
+    secondes ; `FINAL` est le livrable. Sans prévisualisation, chaque essai
+    coûte un rendu complet, ce qui décourage l'ajustement — et c'est le premier
+    frein à la qualité du résultat.
+    """
+    PREVIEW = "preview"
+    FINAL = "final"
+
+
+#: Hauteur cible d'une prévisualisation (la largeur suit le format).
+PREVIEW_HEIGHT = 480
+#: Images par seconde d'une prévisualisation.
+PREVIEW_FPS = 15
+
+
 class MontageJob(BaseModel):
     id: str = Field(default_factory=lambda: uuid4().hex)
     timeline_id: str
     status: MontageJobStatus = MontageJobStatus.QUEUED
+    quality: RenderQuality = RenderQuality.FINAL
     #: étape courante, pour un retour lisible côté UI
     step: str = ""
     clips_total: int = 0
     clips_done: int = 0
+    #: avancement global 0-100, toutes étapes confondues
+    progress: float = 0.0
+    #: temps restant estimé, en secondes (None tant qu'il est indéterminable)
+    eta_seconds: Optional[int] = None
+    #: rang dans la file d'attente (0 = en cours de traitement)
+    queue_position: Optional[int] = None
+    #: plans repris du cache plutôt que recalculés
+    clips_reused: int = 0
     video_url: Optional[str] = None
     error: Optional[str] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

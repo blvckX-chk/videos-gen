@@ -1,20 +1,19 @@
 """Routes du montage : timelines et rendu."""
 from __future__ import annotations
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from ..identity.deps import current_entitlements
 from ..identity.schema import Entitlements
-from ..montage.schema import MontageJob, Timeline
-from ..montage.service import run_montage
+from ..montage import cache, queue
+from ..montage.schema import MontageJob, RenderQuality, Timeline
 from ..montage.storage import (
     delete_timeline,
     get_job,
     get_timeline,
     list_jobs,
     list_timelines,
-    save_job,
     save_timeline,
 )
 
@@ -57,10 +56,13 @@ class RenderRequest(BaseModel):
     remove_watermark: bool = False
     watermark_text: str | None = None
     charte_id: str | None = None
+    #: « preview » rend en basse définition, en quelques secondes, pour juger
+    #: l'ordre et le rythme avant d'engager un rendu complet.
+    quality: RenderQuality = RenderQuality.FINAL
 
 
 @router.post("/render", response_model=MontageJob)
-async def render(req: RenderRequest, background: BackgroundTasks,
+async def render(req: RenderRequest,
                  ent: Entitlements = Depends(current_entitlements)) -> MontageJob:
     if req.timeline is None and req.timeline_id is None:
         raise HTTPException(400, "timeline ou timeline_id requis.")
@@ -80,10 +82,23 @@ async def render(req: RenderRequest, background: BackgroundTasks,
     timeline.touch()
     save_timeline(timeline)
 
-    job = save_job(MontageJob(timeline_id=timeline.id,
-                              clips_total=len(timeline.clips)))
-    background.add_task(run_montage, job, timeline)
-    return job
+    # Le rendu part en file plutôt que dans les tâches d'arrière-plan du
+    # serveur web : deux rendus simultanés dégradaient tout le service.
+    job = MontageJob(timeline_id=timeline.id, quality=req.quality,
+                     clips_total=len(timeline.clips))
+    return await queue.submit(job, timeline, req.quality)
+
+
+@router.get("/queue")
+async def queue_state() -> dict:
+    """État de la file : de quoi expliquer une attente à l'utilisateur."""
+    return {"pending": queue.depth(), "workers": queue.concurrency()}
+
+
+@router.get("/cache")
+async def cache_state(ent: Entitlements = Depends(current_entitlements)) -> dict:
+    """Occupation du cache des plans normalisés (diagnostic)."""
+    return cache.stats()
 
 
 @router.get("/jobs", response_model=list[MontageJob])

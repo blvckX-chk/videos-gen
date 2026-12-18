@@ -25,6 +25,16 @@ logger = logging.getLogger("videos_gen.montage")
 #: Encodage vidéo identique pour tous les plans → concaténation sans ré-encodage.
 _VENC = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
          "-pix_fmt", "yuv420p"]
+#: Profil de prévisualisation : on échange de la qualité contre du temps. Il
+#: sert à juger l'ordre, le rythme et les titres, jamais à livrer.
+#: Invariant I-01 préservé : tous les plans d'un même rendu partagent le même
+#: profil, c'est le rendu entier qui est rapide ou définitif.
+_VENC_FAST = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "30",
+              "-pix_fmt", "yuv420p"]
+
+
+def _venc(fast: bool = False) -> list[str]:
+    return list(_VENC_FAST if fast else _VENC)
 #: Encodage audio identique pour tous les plans (indispensable au concat).
 _AENC = ["-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k"]
 _MUX = ["-movflags", "+faststart"]
@@ -192,7 +202,8 @@ async def normalize_photo(src: Path, out: Path, *, w: int, h: int, fps: int,
                           duration: float, ken_burns: bool = False,
                           fade_in: bool = False, fit: str = "blur",
                           text: str | None = None,
-                          focus: tuple[float, float] = (0.5, 0.5)) -> Path:
+                          focus: tuple[float, float] = (0.5, 0.5),
+                          fast: bool = False) -> Path:
     """Photo → plan vidéo de `duration` secondes (avec piste de silence).
 
     La durée est bornée en nombre d'images (`-frames:v`) et non par `-t` : avec
@@ -222,7 +233,7 @@ async def normalize_photo(src: Path, out: Path, *, w: int, h: int, fps: int,
             "-map", "0:v:0", "-map", "1:a:0",
             "-vf", vf, "-frames:v", str(frames), "-r", str(fps),
             "-t", f"{duration:.3f}",
-            *_VENC, *_AENC, *_MUX, str(out)]
+            *_venc(fast), *_AENC, *_MUX, str(out)]
     await _run(*cmd)
     await ensure_audio(out, duration)
     return out
@@ -232,7 +243,8 @@ async def normalize_video(src: Path, out: Path, *, w: int, h: int, fps: int,
                           duration: float, in_point: float = 0.0,
                           fade_in: bool = False, fit: str = "blur",
                           text: str | None = None,
-                          focus: tuple[float, float] = (0.5, 0.5)) -> Path:
+                          focus: tuple[float, float] = (0.5, 0.5),
+                          fast: bool = False) -> Path:
     """Extrait d'une vidéo normalisé au format cible, **son conservé**."""
     vf = f"{_frame_filter(w, h, fit, focus)},fps={fps},setsar=1,format=yuv420p"
     if text:
@@ -253,7 +265,7 @@ async def normalize_video(src: Path, out: Path, *, w: int, h: int, fps: int,
     # -t borne la sortie (voir normalize_photo : -shortest n'est pas fiable
     # d'une version de FFmpeg à l'autre quand une piste de silence est ajoutée).
     cmd += ["-t", f"{duration:.3f}", "-vf", vf, "-r", str(fps),
-            *_VENC, *_AENC, *_MUX, str(out)]
+            *_venc(fast), *_AENC, *_MUX, str(out)]
     await _run(*cmd)
     await ensure_audio(out, duration)
     return out
@@ -286,7 +298,7 @@ _MAX_XFADE_INPUTS = 12
 
 async def concat_dissolve(parts: list[Path], durations: list[float], out: Path,
                           *, fps: int, d: float = DISSOLVE,
-                          varied: bool = False) -> Path:
+                          varied: bool = False, fast: bool = False) -> Path:
     """Enchaînements entre plans, par groupes si le montage est long.
 
     `varied` fait tourner les transitions (glissements, volets, ouverture en
@@ -294,7 +306,8 @@ async def concat_dissolve(parts: list[Path], durations: list[float], out: Path,
     if len(parts) == 1:
         return await concat_cut(parts, out)
     if len(parts) <= _MAX_XFADE_INPUTS:
-        await _dissolve_chain(parts, durations, out, fps=fps, d=d, varied=varied)
+        await _dissolve_chain(parts, durations, out, fps=fps, d=d,
+                              varied=varied, fast=fast)
         return out
 
     groups: list[Path] = []
@@ -308,7 +321,7 @@ async def concat_dissolve(parts: list[Path], durations: list[float], out: Path,
             continue
         gout = out.parent / f"{out.stem}.g{gi // _MAX_XFADE_INPUTS:03d}.mp4"
         total = await _dissolve_chain(chunk, chunk_dur, gout, fps=fps, d=d,
-                                      varied=varied, offset_index=gi)
+                                      varied=varied, offset_index=gi, fast=fast)
         # Sur FFmpeg 5.1 (version de l'image de production), `acrossfade` sur un
         # lot court peut n'émettre aucune trame audio : le conteneur sort alors
         # SANS piste son, et sans erreur. La recombinaison des lots échoue
@@ -320,12 +333,12 @@ async def concat_dissolve(parts: list[Path], durations: list[float], out: Path,
 
     # Les groupes sont eux-mêmes enchaînés en fondu (récursif si besoin).
     return await concat_dissolve(groups, group_durations, out, fps=fps, d=d,
-                                 varied=varied)
+                                 varied=varied, fast=fast)
 
 
 async def _dissolve_chain(parts: list[Path], durations: list[float], out: Path,
                           *, fps: int, d: float, varied: bool = False,
-                          offset_index: int = 0) -> float:
+                          offset_index: int = 0, fast: bool = False) -> float:
     """Une passe de fondus enchaînés (xfade vidéo + acrossfade audio).
 
     Les plans se chevauchent : la durée totale diminue d'autant, ce qui est le
@@ -389,7 +402,7 @@ async def _dissolve_chain(parts: list[Path], durations: list[float], out: Path,
     cmd += ["-filter_complex", ";".join(fc),
             "-map", v_cur, "-map", a_out,
             "-r", str(fps), "-t", f"{acc:.3f}",
-            *_VENC, *_AENC, *_MUX, str(out)]
+            *_venc(fast), *_AENC, *_MUX, str(out)]
     await _run(*cmd)
     # Filet de sécurité : quelle que soit la version de FFmpeg, on ne livre
     # jamais un assemblage sans piste son (le mixage et le recollage en
@@ -474,7 +487,8 @@ async def mix_tracks(video_in: Path, out: Path, *, voice: Path | None = None,
 
 
 # -------------------------------------------------------------- Filigrane --- #
-async def burn_watermark(src: Path, out: Path, text: str, *, height: int) -> Path:
+async def burn_watermark(src: Path, out: Path, text: str, *, height: int,
+                         fast: bool = False) -> Path:
     """Incruste le filigrane dans l'image (non retirable après coup).
 
     Décidé côté serveur selon le rôle : un utilisateur gratuit ne peut pas
@@ -487,5 +501,5 @@ async def burn_watermark(src: Path, out: Path, text: str, *, height: int) -> Pat
             f"box=1:boxcolor=black@0.22:boxborderw={max(5, size // 3)}:"
             f"x=w-tw-{size}:y=h-th-{size}")
     await _run("ffmpeg", "-y", "-i", str(src), "-vf", draw,
-               *_VENC, "-c:a", "copy", *_MUX, str(out))
+               *_venc(fast), "-c:a", "copy", *_MUX, str(out))
     return out
