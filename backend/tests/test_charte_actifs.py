@@ -289,7 +289,14 @@ async def test_l_habillage_utilise_la_police_envoyee(tmp_path: Path,
     actifs.enregistrer_police(envoyee.id, grasse)
     envoyee = save_charte(envoyee.model_copy(update={
         "font": FAMILLE, "font_file": "police.ttf", "font_weight": actifs.graisse(grasse)}))
-    systeme = save_charte(Charte(name="A", palette=palette, font="DejaVu Serif"))
+    # Référence : le VRAI fichier DejaVu Serif Bold, envoyé lui aussi. Les deux
+    # rendus passent ainsi par le même chemin (police web) : dans l'image de
+    # production, Chromium lisse autrement une police système et une police
+    # web, et les comparer mesurerait ce lissage, pas la police (CI dccf8a7).
+    systeme = save_charte(Charte(name="A", palette=palette))
+    actifs.enregistrer_police(systeme.id, DEJAVU_SERIF_GRAS.read_bytes())
+    systeme = save_charte(systeme.model_copy(update={
+        "font": "DejaVu Serif", "font_file": "police.ttf", "font_weight": 700}))
     absente = save_charte(Charte(name="A", palette=palette, font=FAMILLE))
     spec = MotionSpec(kind=MotionKind.TITLE, title="Agfy Rg")
 
@@ -305,8 +312,10 @@ async def test_l_habillage_utilise_la_police_envoyee(tmp_path: Path,
         for c in (envoyee, systeme, absente):
             delete_charte(c.id)
 
-    # Mesuré : 0,0 (pixel pour pixel) contre 0,68 pour le témoin sans police.
-    assert _ecart(images["envoyee"], images["systeme"]) < 0.1, (
-        "Chromium n'a pas utilisé la police envoyée avec la charte.")
-    assert _ecart(images["absente"], images["systeme"]) > 0.3, (
-        "Témoin invalide : sans la police envoyée, le rendu devait différer.")
+    # Critère RELATIF : un seuil absolu mesurerait le lissage de la machine.
+    proche = _ecart(images["envoyee"], images["systeme"])
+    temoin = _ecart(images["absente"], images["systeme"])
+    ecarts = f"envoyée/référence {proche:.3f}, secours/référence {temoin:.3f}"
+    assert temoin > 0.3, f"Témoin invalide, rendus indiscernables ({ecarts})."
+    assert proche < 0.5 * temoin, (
+        f"Chromium n'a pas utilisé la police envoyée avec la charte ({ecarts}).")
