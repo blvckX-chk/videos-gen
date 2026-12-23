@@ -17,3 +17,4 @@ storage/
 # Divers
 .DS_Store
 *.log
+.cache/

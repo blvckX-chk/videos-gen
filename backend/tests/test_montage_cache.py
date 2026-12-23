@@ -187,6 +187,7 @@ def test_le_nettoyage_ramasse_les_fichiers_abandonnes() -> None:
 #: Elle ne se met pas à jour toute seule : c'est tout l'intérêt.
 EMPREINTE_MOTEUR = {
     1: "856e5897d23d7b7c7d10a3ef9a49db8bb8e4d5e18c4bba1eb29523edeaff674a",
+    2: "4e07c9ee7a102b61fe6be7fab034f5a2f4d721725e578331a0fae312e7098b9c",
 }
 
 

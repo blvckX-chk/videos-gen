@@ -99,6 +99,23 @@ async def max_volume(path: Path) -> float | None:
     return float(m[-1]) if m else None
 
 
+async def duree_flux(path: Path, flux: str = "a") -> float | None:
+    """Durée d'un flux (« a » son, « v » image), en secondes, ou None.
+
+    À distinguer de la durée du conteneur, qui vaut la plus longue des deux :
+    un son tronqué y est invisible — c'est ainsi qu'un défaut a pu passer.
+    """
+    proc = await asyncio.create_subprocess_exec(
+        "ffprobe", "-v", "error", "-select_streams", f"{flux}:0",
+        "-show_entries", "stream=duration", "-of", "csv=p=0", str(path),
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+    out, _ = await proc.communicate()
+    try:
+        return float((out or b"").decode().strip().split("\n")[0])
+    except ValueError:
+        return None
+
+
 async def has_audio(path: Path) -> bool:
     """Le fichier porte-t-il une piste audio exploitable ?"""
     proc = await asyncio.create_subprocess_exec(
@@ -189,6 +206,19 @@ async def ensure_audio(path: Path, duration: float) -> None:
     Plutôt que de parier sur le comportement, on **vérifie** et on répare —
     la vidéo est simplement recopiée, sans ré-encodage ni perte."""
     if await has_audio(path):
+        # Présente ne veut pas dire complète : sous FFmpeg 5.1, une piste son
+        # pouvait finir ~0,9 s avant l'image, sans erreur. On vérifie la durée.
+        son = await duree_flux(path, "a")
+        if son is None or son >= duration - 0.05:
+            return
+        repaired = path.with_name(path.stem + ".withaudio.mp4")
+        await _run("ffmpeg", "-y", "-i", str(path),
+                   "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy",
+                   "-af", f"apad=whole_dur={duration:.3f}", *_AENC,
+                   "-t", f"{duration:.3f}", *_MUX, str(repaired))
+        repaired.replace(path)
+        logger.info("Piste son complétée au plan %s (%.2f s → %.2f s)",
+                    path.name, son, duration)
         return
     repaired = path.with_name(path.stem + ".withaudio.mp4")
     await _run("ffmpeg", "-y", "-i", str(path), *_silence_input(),
@@ -208,10 +238,15 @@ async def normalize_photo(src: Path, out: Path, *, w: int, h: int, fps: int,
                           fast: bool = False) -> Path:
     """Photo → plan vidéo de `duration` secondes (avec piste de silence).
 
-    La durée est bornée en nombre d'images (`-frames:v`) et non par `-t` : avec
-    `zoompan`, qui émet d images pour CHAQUE image reçue, une entrée en boucle
-    multiplierait la durée (bug observé : 2 s rendues en 100 s)."""
-    frames = max(1, int(round(duration * fps)))
+    Bornage par `-t` seul, pour l'image ET le son :
+    - le zoom lent (`zoompan`) reçoit une image unique, NON bouclée : il émet
+      exactement ses images puis s'arrête (une entrée bouclée multipliait la
+      durée — 2 s rendues en 100 s, invariant I-08) ;
+    - plus de `-frames:v`. Sous FFmpeg 5.1, cette limite fermait tout le
+      fichier dès la dernière image confiée à l'encodeur, alors que le son
+      n'était écrit que jusque-là : chaque plan photo perdait ~0,9 s de son
+      (le retard de l'encodeur), et la musique s'arrêtait avant la fin des
+      montages. Mesuré sous 5.1.1 ; invisible sous 6.x."""
     # En fond flouté, le zoom est désactivé : la promesse du mode est que
     # l'image entière reste visible, or un zoom la recadre.
     if ken_burns and fit != "blur":
@@ -233,7 +268,7 @@ async def normalize_photo(src: Path, out: Path, *, w: int, h: int, fps: int,
     # Le montage se retrouvait alors sans son selon la version installée.
     cmd += ["-i", str(src), *_silence_input(),
             "-map", "0:v:0", "-map", "1:a:0",
-            "-vf", vf, "-frames:v", str(frames), "-r", str(fps),
+            "-vf", vf, "-r", str(fps),
             "-t", f"{duration:.3f}",
             *_venc(fast), *_AENC, *_MUX, str(out)]
     await _run(*cmd)

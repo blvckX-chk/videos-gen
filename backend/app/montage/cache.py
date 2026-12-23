@@ -32,7 +32,9 @@ logger = logging.getLogger("videos_gen.montage")
 #: `normalize_photo` ou `normalize_video` change** (filtre, encodage, format) :
 #: sans cela, des plans produits par l'ancien moteur seraient resservis et le
 #: correctif resterait invisible. C'est le seul entretien que ce cache demande.
-ENGINE_VERSION = 1
+ENGINE_VERSION = 2
+#: Historique : 2 — son des plans photo complet sous FFmpeg 5.1 (23/12/2026) :
+#: les plans en cache de la version 1 portent un son tronqué de ~0,9 s.
 
 #: Taille maximale du cache. Au-delà, les plans les moins récemment utilisés
 #: sont supprimés. Réglable par KORA_MONTAGE_CACHE_MB (un VPS modeste n'a pas

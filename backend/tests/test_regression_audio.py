@@ -129,3 +129,61 @@ def test_chaque_normalisation_verifie_sa_piste_son() -> None:
         source = inspect.getsource(fonction)
         assert "ensure_audio" in source, (
             f"{fonction.__name__} ne vérifie plus la présence de la piste son.")
+
+
+# ================ Régression du 23 décembre 2026 : son plus court que l'image ===
+def _flux(f: Path, s: str) -> float:
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", f"{s}:0",
+                        "-show_entries", "stream=duration", "-of", "csv=p=0", str(f)],
+                       capture_output=True, text=True)
+    return float(r.stdout.strip() or 0)
+
+
+@pytest.mark.parametrize("cas", ["photo", "photo_zoom", "photo_apercu", "rush", "rush_muet"])
+async def test_le_son_couvre_toute_la_duree_du_plan(cas, photo_wide: Path,
+                                                    video_with_audio: Path,
+                                                    video_silent: Path,
+                                                    out_dir: Path) -> None:
+    """Sous FFmpeg 5.1, `-frames:v` fermait le fichier dès la dernière image
+    confiée à l'encodeur : chaque plan PHOTO perdait ~0,9 s de son, et la
+    musique s'arrêtait avant la fin des montages. La durée du CONTENEUR (la plus
+    longue des deux pistes) le cachait : on mesure chaque piste."""
+    out = out_dir / f"{cas}.mp4"
+    if cas == "photo":
+        await ops.normalize_photo(photo_wide, out, w=W, h=H, fps=FPS, duration=2.5)
+    elif cas == "photo_zoom":
+        await ops.normalize_photo(photo_wide, out, w=W, h=H, fps=FPS, duration=2.5,
+                                  ken_burns=True, fit="cover")
+    elif cas == "photo_apercu":
+        await ops.normalize_photo(photo_wide, out, w=270, h=480, fps=15, duration=2.5,
+                                  fast=True)
+    elif cas == "rush":
+        await ops.normalize_video(video_with_audio, out, w=W, h=H, fps=FPS, duration=2.5)
+    else:
+        await ops.normalize_video(video_silent, out, w=W, h=H, fps=FPS, duration=2.5)
+
+    image, son = _flux(out, "v"), _flux(out, "a")
+    assert image == pytest.approx(2.5, abs=0.06)
+    assert son == pytest.approx(image, abs=0.06), (
+        f"Son {son:.3f} s pour {image:.3f} s d'image : la piste est tronquée.")
+
+
+async def test_ensure_audio_complete_un_son_trop_court(photo_wide: Path,
+                                                       out_dir: Path) -> None:
+    """Filet de sécurité : une piste présente mais trop courte est complétée."""
+    plan = await _plan(photo_wide, out_dir / "plan.mp4", dur=3.0)
+    court = out_dir / "court.mp4"
+    subprocess.run(["ffmpeg", "-y", "-i", str(plan), "-map", "0:v:0", "-map", "0:a:0",
+                    "-c:v", "copy", "-c:a", "aac", "-af", "atrim=0:1.8", str(court)],
+                   capture_output=True, check=True)
+    assert _flux(court, "a") < 2.0
+
+    await ops.ensure_audio(court, 3.0)
+
+    assert _flux(court, "a") == pytest.approx(3.0, abs=0.06)
+    assert _flux(court, "v") == pytest.approx(3.0, abs=0.06), "L'image a été altérée."
+
+
+def test_la_normalisation_photo_ne_borne_plus_par_nombre_d_images() -> None:
+    """Verrou de code : `-frames:v` tronquait le son sous FFmpeg 5.1."""
+    assert '"-frames:v"' not in inspect.getsource(ops.normalize_photo)
