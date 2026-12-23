@@ -247,6 +247,18 @@ export const api = {
       }).then(json),
   },
 
+  // Composition musicale par IA (option payante)
+  music: {
+    info: () => fetch(`${BASE}/music/generation`, { cache: "no-store" }).then(json),
+    generate: (prompt) =>
+      fetch(`${BASE}/music/generate`, {
+        method: "POST",
+        headers: roleHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ prompt }),
+      }).then(json),
+    job: (id) => fetch(`${BASE}/music/jobs/${id}`, { cache: "no-store" }).then(json),
+  },
+
   // Tri et curation des photos (déterministe + vision Tchavi)
   curation: {
     tchavi: () => fetch(`${BASE}/curation/tchavi`, { cache: "no-store" }).then(json),

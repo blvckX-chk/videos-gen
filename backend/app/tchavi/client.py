@@ -90,6 +90,54 @@ async def transcribe(audio_bytes: bytes, filename: str, *,
         return r.json()
 
 
+async def generer_musique(prompt: str, *, instrumental: bool = True,
+                          model: str | None = None) -> dict[str, Any]:
+    """Lance la génération d'un morceau (job asynchrone, réponse 202).
+
+    Contrat lu sur https://tchavi.com/fr/docs/music-generation : facturation
+    forfaitaire au morceau, durée choisie par le modèle (5 min au plus),
+    crédits remboursés si le job échoue. `instrumental` et `lyrics` sont
+    exclusifs ; KORA n'envoie jamais de paroles.
+    """
+    payload = {"model": model or get_settings().tchavi_music_model,
+               "prompt": prompt[:2000], "instrumental": instrumental}
+    async with httpx.AsyncClient(timeout=_TIMEOUT) as c:
+        r = await c.post(_url("music/generations"), headers=_headers(), json=payload)
+        if r.status_code >= 400:
+            raise RuntimeError(f"Tchavi {r.status_code} : {r.text[:300]}")
+        return r.json()
+
+
+async def job(job_id: str) -> dict[str, Any]:
+    """État d'un job asynchrone (GET /v1/jobs/:id)."""
+    async with httpx.AsyncClient(timeout=_TIMEOUT) as c:
+        r = await c.get(_url(f"jobs/{job_id}"), headers=_headers())
+        if r.status_code >= 400:
+            raise RuntimeError(f"Tchavi {r.status_code} : {r.text[:300]}")
+        return r.json()
+
+
+#: Un morceau de 5 min en MP3 pèse ~10 Mo : au-delà, c'est anormal.
+_AUDIO_MAX_OCTETS = 60 * 1024 * 1024
+
+
+async def telecharger(url: str) -> bytes:
+    """Récupère le fichier produit par un job. Les URL de sortie expirent
+    (24 h pour la vidéo) : on télécharge dès la fin du job."""
+    if not url.startswith("https://"):
+        raise RuntimeError("URL de sortie inattendue (https exigé).")
+    async with httpx.AsyncClient(timeout=_TIMEOUT, follow_redirects=True) as c:
+        async with c.stream("GET", url) as r:
+            r.raise_for_status()
+            morceaux, total = [], 0
+            async for bloc in r.aiter_bytes():
+                total += len(bloc)
+                if total > _AUDIO_MAX_OCTETS:
+                    raise RuntimeError("Fichier de sortie trop volumineux.")
+                morceaux.append(bloc)
+    return b"".join(morceaux)
+
+
 def parse_words(response: dict[str, Any]) -> list[tuple[str, float, float]]:
     """Mots horodatés d'une réponse de transcription, quel que soit son format.
 

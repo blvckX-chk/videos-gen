@@ -30,13 +30,17 @@ _TAILLE_MAX_AUDIO = 24 * 1024 * 1024
 async def _audio_compact(src: Path, out: Path) -> Path:
     """Piste audio réduite à l'essentiel pour la transcription : mono, 16 kHz.
 
+    En WAV : accepté par tous les modèles de transcription de la passerelle
+    (mai-transcribe-2 n'accepte que WAV, MP3 et FLAC — pas l'AAC). Une minute
+    pèse ~1,9 Mo : le plafond de 25 Mo laisse ~13 min de parole.
+
     Une minute de rush passe de plusieurs dizaines de mégaoctets à quelques
     centaines de kilooctets — moins de transfert, moins de coût, et sous les
     plafonds de taille des passerelles.
     """
     proc = await asyncio.create_subprocess_exec(
         "ffmpeg", "-y", "-i", str(src), "-vn", "-ac", "1", "-ar", "16000",
-        "-c:a", "aac", "-b:a", "48k", str(out),
+        "-c:a", "pcm_s16le", str(out),
         stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
     _, err = await proc.communicate()
     if proc.returncode != 0:
@@ -45,7 +49,7 @@ async def _audio_compact(src: Path, out: Path) -> Path:
 
 
 async def _transcrire(audio: Path, travail: Path) -> list[CaptionWord]:
-    compact = await _audio_compact(audio, travail / "transcription.m4a")
+    compact = await _audio_compact(audio, travail / "transcription.wav")
     donnees = compact.read_bytes()
     if len(donnees) > _TAILLE_MAX_AUDIO:
         raise RuntimeError("piste trop longue pour une transcription en un appel")

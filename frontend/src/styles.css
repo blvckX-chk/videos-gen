@@ -651,3 +651,7 @@ audio { filter: invert(0.92) hue-rotate(180deg); }
   border-radius: 8px; }
 .mt-credits p { margin: 0; }
 .mt-credits button { align-self: flex-start; margin-top: 4px; }
+
+/* Composition musicale par IA : repliée par défaut, c'est une option payante. */
+.mt-generate { margin: 8px 0; }
+.mt-generate summary { cursor: pointer; color: var(--accent-2); padding: 4px 0; }

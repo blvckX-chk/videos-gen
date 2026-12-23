@@ -44,6 +44,11 @@ def evaluer(licence: Optional[str]) -> Verdict:
     if "CC0" in j or "DOMAINE PUBLIC" in t or "PUBLIC DOMAIN" in t:
         return Verdict("libre", None, attribution=False)
 
+    # Musique générée via la passerelle : droits à l'utilisateur selon ses
+    # conditions. Le risque de ressemblance est signalé AVANT la génération.
+    if "GÉNÉRÉE PAR IA" in t or "GENEREE PAR IA" in t:
+        return Verdict("generee", None, attribution=False)
+
     if "ND" in j or "NO DERIVATIVES" in t or "NODERIVATIVES" in t or "NODERIVS" in t:
         return Verdict("sans_modification",
                        f"Licence « {licence.strip()} » : elle interdit toute "

@@ -27,9 +27,14 @@ class Settings(BaseSettings):
     tchavi_base_url: str = "https://tchavi.com/api/v1"
     #: modèle par défaut (texte et vision)
     tchavi_model: str = "claude-haiku-5-5"
-    #: modèle de transcription (sous-titres animés). Il doit renvoyer des
-    #: horodatages au mot ; à vérifier dans le catalogue de la passerelle.
-    tchavi_transcription_model: str = "whisper-1"
+    #: modèle de transcription (sous-titres animés). mai-transcribe-2.5 :
+    #: horodatage au mot, français, 3,86 crédits/min facturés À LA SECONDE —
+    #: whisper-1 facture 13 crédits par minute ENTAMÉE, soit ~10× plus cher
+    #: pour une voix off de 20 s (tarifs lus sur tchavi.com/fr/docs/audio,
+    #: 23 décembre 2026).
+    tchavi_transcription_model: str = "mai-transcribe-2.5"
+    #: modèle de génération musicale (facturé au morceau)
+    tchavi_music_model: str = "minimax-music-2.6"
 
     # Banques de médias libres (b-roll réel, gratuit). Clés API gratuites.
     pexels_api_key: str = ""

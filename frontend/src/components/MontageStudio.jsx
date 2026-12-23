@@ -3,6 +3,7 @@ import { api } from "../lib/api.js";
 import MediaLibrary from "./MediaLibrary.jsx";
 import MotionFields, { MOTION_KINDS, nouvelHabillage } from "./MotionFields.jsx";
 import MusicPanel from "./MusicPanel.jsx";
+import MusicGenerator from "./MusicGenerator.jsx";
 
 const FORMATS = [
   { id: "9:16", label: "Vertical", hint: "TikTok · Reels" },
@@ -473,6 +474,15 @@ export default function MontageStudio() {
         <MusicPanel track={byId(tl.music_media_id)} beatSync={tl.beat_sync}
           onBeatSync={(v) => setTl({ ...tl, beat_sync: v })}
           onSaved={(m) => setMedia((all) => all.map((x) => (x.id === m.id ? m : x)))} />
+      )}
+      {(role === "admin" || role === "premium") && (
+        <details className="mt-generate">
+          <summary className="small-text">✨ Composer une musique par IA</summary>
+          <MusicGenerator onReady={async (mediaId) => {
+            setMedia(await api.media.list());
+            setTl((t) => ({ ...t, music_media_id: mediaId }));
+          }} />
+        </details>
       )}
       <label className="field small">
         <span>Voix off (laisse vide pour aucune)</span>

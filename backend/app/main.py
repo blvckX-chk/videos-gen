@@ -17,6 +17,7 @@ from .routers.copy import router as copy_router
 from .routers.design import router as design_router
 from .routers.identity import router as identity_router
 from .routers.curation import router as curation_router
+from .routers.music import router as music_router
 from .routers.ingest import router as ingest_router
 from .routers.media import router as media_router
 from .routers.montage import router as montage_router
@@ -69,6 +70,7 @@ app.include_router(stock_router)
 app.include_router(media_router)
 app.include_router(montage_router)
 app.include_router(curation_router)
+app.include_router(music_router)
 
 logger = logging.getLogger("videos_gen.startup")
 
@@ -88,6 +90,7 @@ async def _rehydrate_stores() -> None:
     from .services import jobs as jobs_store
     from .media import storage as media_store
     from .montage import storage as montage_store
+    from .music import generation as music_store
     from .stock import storage as stock_store
 
     for name, mod in (
@@ -100,6 +103,7 @@ async def _rehydrate_stores() -> None:
         ("stock", stock_store),
         ("media", media_store),
         ("montage", montage_store),
+        ("musique", music_store),
     ):
         try:
             n = mod.rehydrate()

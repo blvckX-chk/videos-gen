@@ -269,7 +269,9 @@ async def _preparer_musique(job: MontageJob, timeline: Timeline):
     verdict = licence.evaluer(m.license)
     if verdict.alerte:
         job.notices.append(verdict.alerte)
-    if verdict.attribution or m.author or m.license:
+    # Crédit si la licence l'exige, ou par courtoisie quand l'auteur est connu —
+    # jamais pour une musique générée : il n'y a pas d'auteur à citer.
+    if verdict.attribution or (m.author and verdict.statut != "generee"):
         job.credits.append(licence.mention(m.name, m.author, m.license))
 
     if not timeline.beat_sync or len(timeline.clips) < 2:
