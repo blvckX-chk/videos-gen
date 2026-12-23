@@ -13,6 +13,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
+from ..captions.schema import CaptionStyle
+
 
 class VideoFormat(str, Enum):
     VERTICAL = "9:16"
@@ -75,6 +77,11 @@ class Timeline(BaseModel):
     music_media_id: Optional[str] = None
     #: narration : texte lu en voix off (synthétisé au rendu)
     narration: Optional[str] = None
+    #: sous-titres animés — de la voix off si elle existe, sinon de la parole
+    #: des rushes (cette seconde source exige la passerelle de transcription)
+    captions: bool = False
+    caption_style: CaptionStyle = CaptionStyle.POP
+    caption_uppercase: bool = False
     #: filigrane décidé côté serveur selon le rôle (jamais par le client)
     role: Optional[str] = None
     charte_id: Optional[str] = None
@@ -133,6 +140,10 @@ class MontageJob(BaseModel):
     queue_position: Optional[int] = None
     #: plans repris du cache plutôt que recalculés
     clips_reused: int = 0
+    #: ce qui a été dégradé ou ignoré, et pourquoi — jamais en silence
+    notices: list[str] = []
+    #: d'où vient le calage des sous-titres (transcription | proportional)
+    captions_source: Optional[str] = None
     video_url: Optional[str] = None
     error: Optional[str] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

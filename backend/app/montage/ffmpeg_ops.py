@@ -18,6 +18,7 @@ import asyncio
 import json
 import logging
 import re
+import shutil
 from pathlib import Path
 
 logger = logging.getLogger("videos_gen.montage")
@@ -55,9 +56,10 @@ _FONTS = (
 )
 
 
-async def _run(*cmd: str) -> None:
+async def _run(*cmd: str, cwd: Path | None = None) -> None:
     proc = await asyncio.create_subprocess_exec(
-        *cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
+        *cmd, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
+        cwd=str(cwd) if cwd else None)
     _, err = await proc.communicate()
     if proc.returncode != 0:
         tail = (err or b"").decode(errors="replace")[-600:]
@@ -487,19 +489,61 @@ async def mix_tracks(video_in: Path, out: Path, *, voice: Path | None = None,
 
 
 # -------------------------------------------------------------- Filigrane --- #
+def _watermark_filter(text: str, height: int) -> str:
+    size = max(14, int(height / 40))
+    font = _font_file()
+    f = f"fontfile={font}:" if font else ""
+    return (f"drawtext={f}text='{_esc_drawtext(text)}':"
+            f"fontcolor=white@0.72:fontsize={size}:"
+            f"box=1:boxcolor=black@0.22:boxborderw={max(5, size // 3)}:"
+            f"x=w-tw-{size}:y=h-th-{size}")
+
+
+#: Dossiers de polices passés à libass, en plus de fontconfig : la police d'une
+#: charte installée dans l'un d'eux est alors trouvée sans configuration.
+_FONT_DIRS = ("/usr/share/fonts", "/usr/local/share/fonts")
+
+
+async def burn_overlays(src: Path, out: Path, *, height: int,
+                        watermark_text: str | None = None,
+                        ass_path: Path | None = None,
+                        fast: bool = False) -> Path:
+    """Incruste sous-titres animés et filigrane, en UNE seule passe.
+
+    Les deux sont gravés dans les pixels : un ré-encodage par surcouche
+    dégraderait l'image deux fois et doublerait le temps de cette étape.
+    L'ordre compte : le filigrane vient en dernier, donc au-dessus des
+    sous-titres — il ne doit jamais pouvoir être masqué.
+    """
+    filtres: list[str] = []
+    dossier = None
+    if ass_path is not None:
+        # libass reçoit un nom de fichier simple, résolu depuis le dossier de
+        # travail : aucun échappement de chemin à risque dans le graphe de
+        # filtres (les deux-points et apostrophes d'un chemin y sont piégeux).
+        dossier = ass_path.parent
+        option = f"subtitles=filename={ass_path.name}"
+        polices = next((d for d in _FONT_DIRS if Path(d).is_dir()), None)
+        if polices:
+            option += f":fontsdir={polices}"
+        filtres.append(option)
+    if watermark_text:
+        filtres.append(_watermark_filter(watermark_text, height))
+
+    if not filtres:
+        shutil.copyfile(src, out)
+        return out
+    await _run("ffmpeg", "-y", "-i", str(src.resolve()), "-vf", ",".join(filtres),
+               *_venc(fast), "-c:a", "copy", *_MUX, str(out.resolve()),
+               cwd=dossier)
+    return out
+
+
 async def burn_watermark(src: Path, out: Path, text: str, *, height: int,
                          fast: bool = False) -> Path:
     """Incruste le filigrane dans l'image (non retirable après coup).
 
     Décidé côté serveur selon le rôle : un utilisateur gratuit ne peut pas
     l'enlever, puisqu'il est gravé dans les pixels au rendu."""
-    size = max(14, int(height / 40))
-    font = _font_file()
-    f = f"fontfile={font}:" if font else ""
-    draw = (f"drawtext={f}text='{_esc_drawtext(text)}':"
-            f"fontcolor=white@0.72:fontsize={size}:"
-            f"box=1:boxcolor=black@0.22:boxborderw={max(5, size // 3)}:"
-            f"x=w-tw-{size}:y=h-th-{size}")
-    await _run("ffmpeg", "-y", "-i", str(src), "-vf", draw,
-               *_venc(fast), "-c:a", "copy", *_MUX, str(out))
-    return out
+    return await burn_overlays(src, out, height=height, watermark_text=text,
+                               fast=fast)

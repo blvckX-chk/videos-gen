@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     tchavi_base_url: str = "https://tchavi.com/api/v1"
     #: modèle par défaut (texte et vision)
     tchavi_model: str = "claude-haiku-5-5"
+    #: modèle de transcription (sous-titres animés). Il doit renvoyer des
+    #: horodatages au mot ; à vérifier dans le catalogue de la passerelle.
+    tchavi_transcription_model: str = "whisper-1"
 
     # Banques de médias libres (b-roll réel, gratuit). Clés API gratuites.
     pexels_api_key: str = ""

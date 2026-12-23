@@ -199,6 +199,57 @@ async def _preparer_plan(index: int, clip, *, work: Path, w: int, h: int,
     return cache.store(key, produit), False
 
 
+# --------------------------------------------------- Sous-titres animés --- #
+async def _preparer_sous_titres(job: MontageJob, timeline: Timeline, *,
+                                voice_path: Path | None, bed: Path, work: Path,
+                                w: int, h: int) -> Path | None:
+    """Écrit le document ASS des sous-titres, ou renvoie None.
+
+    Ne fait jamais échouer le rendu : une vidéo sans sous-titres vaut mieux
+    qu'aucune vidéo. Mais tout renoncement est consigné dans `job.notices`,
+    pour que l'utilisateur sache pourquoi ils manquent.
+    """
+    if not timeline.captions:
+        return None
+    from ..captions import service as captions
+    from ..captions.ass import construire
+    from ..captions.schema import CaptionLook
+
+    _avancer(job, "audio", 0.8, libelle="Calage des sous-titres")
+    try:
+        if timeline.narration and timeline.narration.strip():
+            res = await captions.pour_narration(timeline.narration, voice_path, work)
+        else:
+            # Sans voix off, seule la parole des rushes peut être sous-titrée.
+            # Un montage de photos n'a que du silence : inutile de payer une
+            # transcription pour l'apprendre.
+            crete = await ops.max_volume(bed)
+            if crete is None or crete <= ops._SILENCE_DB:
+                job.notices.append(
+                    "Sous-titres ignorés : ni voix off, ni parole dans les "
+                    "rushes. Ajoute un texte de voix off pour en avoir.")
+                return None
+            res = await captions.pour_audio(bed, work)
+    except Exception:  # noqa: BLE001
+        logger.exception("Préparation des sous-titres en échec")
+        job.notices.append("Sous-titres ignorés : erreur inattendue lors du calage.")
+        return None
+
+    if res.notice:
+        job.notices.append(res.notice)
+    if not res.words:
+        return None
+
+    look = captions.look_depuis_charte(
+        timeline.charte_id, CaptionLook(style=timeline.caption_style))
+    ass = work / "captions.ass"
+    ass.write_text(construire(res.words, look, w, h,
+                              uppercase=timeline.caption_uppercase),
+                   encoding="utf-8")
+    job.captions_source = res.source.value if res.source else None
+    return ass
+
+
 # ----------------------------------------------------------- Le rendu --- #
 async def run_montage(job: MontageJob, timeline: Timeline,
                       quality: RenderQuality | None = None) -> None:
@@ -294,16 +345,24 @@ async def run_montage(job: MontageJob, timeline: Timeline,
         await ops.mix_tracks(bed, current, voice=voice_path, music=music_path)
         _avancer(job, "audio", 1.0)
 
-        # 4) Filigrane (gravé dans l'image, selon le rôle)
+        # 4) Sous-titres animés : mots horodatés → document ASS
+        ass_path = await _preparer_sous_titres(job, timeline, voice_path=voice_path,
+                                               bed=bed, work=work, w=w, h=h)
+
+        # 5) Sous-titres et filigrane, gravés dans l'image en une seule passe.
+        #    Le filigrane est décidé selon le rôle, jamais par le client.
         wm = _watermark_for(timeline)
-        if wm:
-            _avancer(job, "filigrane", 0.0, libelle="Filigrane")
+        if wm or ass_path:
+            libelle = ("Sous-titres et filigrane" if wm and ass_path
+                       else "Sous-titres" if ass_path else "Filigrane")
+            _avancer(job, "filigrane", 0.0, libelle=libelle)
             marked = work / "marked.mp4"
-            await ops.burn_watermark(current, marked, wm, height=h, fast=fast)
+            await ops.burn_overlays(current, marked, height=h, watermark_text=wm,
+                                    ass_path=ass_path, fast=fast)
             current = marked
         _avancer(job, "filigrane", 1.0)
 
-        # 5) Livrer
+        # 6) Livrer
         _avancer(job, "livraison", 0.0, libelle="Finalisation")
         final = _renders_dir() / f"{job.id}.mp4"
         shutil.move(str(current), str(final))

@@ -569,6 +569,14 @@ audio { filter: invert(0.92) hue-rotate(180deg); }
 .mt-preview { width: 100%; max-width: 420px; border-radius: 12px;
   border: 1px solid var(--border); display: block; margin-bottom: 10px; background: #000; }
 
+/* Sous-titres animés : case, style et majuscules sur une ligne qui se replie. */
+.mt-captions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center;
+  margin-top: 12px; }
+
+/* Ce qui a été ignoré ou dégradé pendant un rendu : informatif, pas une erreur. */
+.banner.info { background: #1e3a5f40; border: 1px solid #3b82f6; color: #bfdbfe;
+  padding: 10px 14px; border-radius: 10px; margin-bottom: 10px; }
+
 /* Aperçu rapide / rendu complet : deux actions de poids différent, côte à côte. */
 .mt-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
   margin-top: 14px; }

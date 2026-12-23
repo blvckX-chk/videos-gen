@@ -17,6 +17,9 @@ const newTimeline = () => ({
   clips: [],
   music_media_id: null,
   narration: "",
+  captions: false,               // sous-titres animés
+  caption_style: "pop",          // pop : le mot prononcé s'allume ; simple : sobre
+  caption_uppercase: false,
 });
 
 export default function MontageStudio() {
@@ -32,6 +35,9 @@ export default function MontageStudio() {
   const [sorting, setSorting] = useState(false);
   const [role, setRole] = useState(null);
   const [noWatermark, setNoWatermark] = useState(false);
+  // Les sous-titres s'activent d'eux-mêmes dès qu'une voix off est écrite —
+  // tant que l'utilisateur n'a pas décidé lui-même de la case.
+  const [captionsTouched, setCaptionsTouched] = useState(false);
   const poller = useRef(null);
 
   useEffect(() => {
@@ -365,9 +371,55 @@ export default function MontageStudio() {
       <label className="field small">
         <span>Voix off (laisse vide pour aucune)</span>
         <textarea rows={2} value={tl.narration}
-          onChange={(e) => setTl({ ...tl, narration: e.target.value })}
+          onChange={(e) => {
+            const narration = e.target.value;
+            setTl((t) => ({
+              ...t, narration,
+              captions: captionsTouched ? t.captions : narration.trim().length > 0,
+            }));
+          }}
           placeholder="Texte lu par la voix de synthèse…" />
       </label>
+
+      {/* ----- Sous-titres animés ----- */}
+      <div className="mt-captions">
+        <label className="clip-check">
+          <input type="checkbox" checked={tl.captions}
+            onChange={(e) => {
+              setCaptionsTouched(true);
+              setTl({ ...tl, captions: e.target.checked });
+            }} />
+          Sous-titres animés
+        </label>
+        {tl.captions && (
+          <>
+            <div className="seg" role="group" aria-label="Style des sous-titres">
+              <button className={tl.caption_style === "pop" ? "on" : ""}
+                aria-pressed={tl.caption_style === "pop"}
+                onClick={() => setTl({ ...tl, caption_style: "pop" })}>
+                Mot allumé
+              </button>
+              <button className={tl.caption_style === "simple" ? "on" : ""}
+                aria-pressed={tl.caption_style === "simple"}
+                onClick={() => setTl({ ...tl, caption_style: "simple" })}>
+                Sobre
+              </button>
+            </div>
+            <label className="clip-check">
+              <input type="checkbox" checked={tl.caption_uppercase}
+                onChange={(e) => setTl({ ...tl, caption_uppercase: e.target.checked })} />
+              Majuscules
+            </label>
+          </>
+        )}
+      </div>
+      {tl.captions && (
+        <p className="muted small-text" style={{ marginTop: 4 }}>
+          {tl.narration.trim()
+            ? "Le texte de la voix off est calé mot à mot sur la voix."
+            : "Sans voix off, KORA sous-titre la parole de tes rushes — cela demande la passerelle de transcription."}
+        </p>
+      )}
 
       {error && <div className="banner error" style={{ marginTop: 12 }}>{error}</div>}
 
@@ -441,6 +493,17 @@ export default function MontageStudio() {
           )}
 
           {job.error && <div className="banner error">{job.error}</div>}
+          {(job.notices || []).map((n, k) => (
+            <div key={k} className="banner info" role="status">{n}</div>
+          ))}
+          {job.status === "succeeded" && job.captions_source && (
+            <p className="muted small-text">
+              Sous-titres calés{" "}
+              {job.captions_source === "transcription"
+                ? "par transcription, au mot près."
+                : "sur la durée réelle de la voix."}
+            </p>
+          )}
           {job.video_url && (
             <>
               <video className="mt-preview" src={job.video_url} controls playsInline />

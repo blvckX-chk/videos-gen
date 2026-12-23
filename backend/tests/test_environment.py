@@ -48,6 +48,22 @@ def test_ffmpeg_aligne_sur_la_production() -> None:
     pytest.fail(message)
 
 
+def test_libass_est_disponible_pour_les_sous_titres() -> None:
+    """Les sous-titres animés sont rendus par libass, via le filtre
+    `subtitles`. Une version de FFmpeg compilée sans libass rendrait chaque
+    montage sous-titré en échec — c'est ici qu'on veut l'apprendre, pas en
+    production."""
+    import subprocess
+
+    filtres = subprocess.run(["ffmpeg", "-hide_banner", "-filters"],
+                             capture_output=True, text=True).stdout
+    noms = {ligne.split()[1] for ligne in filtres.splitlines()
+            if len(ligne.split()) > 2}
+    assert "subtitles" in noms, (
+        "FFmpeg n'a pas le filtre « subtitles » : il est compilé sans libass, "
+        "et les sous-titres animés ne peuvent pas être rendus.")
+
+
 def test_la_version_epinglee_correspond_a_la_base_du_dockerfile() -> None:
     """Si la base de l'image change, la version épinglée doit être revue.
 
