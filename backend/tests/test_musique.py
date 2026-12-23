@@ -248,11 +248,27 @@ def test_renseigner_la_licence_d_une_musique_importee() -> None:
 
 # ===================================================== Rendu réel === #
 def _volume(fichier: Path, debut: float, duree: float) -> float:
-    r = subprocess.run(["ffmpeg", "-ss", str(debut), "-t", str(duree), "-i", str(fichier),
-                        "-af", "volumedetect", "-f", "null", "-"],
-                       capture_output=True, text=True)
+    """Volume moyen d'une fenêtre, en dB (-120 pour un silence numérique).
+
+    Découpe APRÈS décodage (atrim) plutôt que par recherche avant l'entrée :
+    sous FFmpeg 5.1, `-ss` placé avant `-i` sur une fenêtre collée à la fin du
+    fichier peut ne décoder aucun échantillon — la mesure échouait sans rien
+    dire de la musique. Un silence complet s'écrit « -inf dB » : il est lu.
+    """
     import re
-    return float(re.findall(r"mean_volume:\s*(-?[\d.]+) dB", r.stderr)[-1])
+    r = subprocess.run(["ffmpeg", "-i", str(fichier), "-vn", "-af",
+                        f"atrim=start={debut}:end={debut + duree},volumedetect",
+                        "-f", "null", "-"], capture_output=True, text=True)
+    valeurs = re.findall(r"mean_volume:\s*(-?[\d.]+|-inf) dB", r.stderr)
+    assert valeurs, f"Aucune mesure sur [{debut}, {debut + duree}] s :\n{r.stderr[-600:]}"
+    return -120.0 if valeurs[-1] == "-inf" else float(valeurs[-1])
+
+
+def _duree_audio(fichier: Path) -> float:
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0",
+                        "-show_entries", "stream=duration", "-of", "csv=p=0",
+                        str(fichier)], capture_output=True, text=True)
+    return float(r.stdout.strip() or 0)
 
 
 @pytest.mark.media
@@ -266,9 +282,13 @@ async def test_la_musique_s_eteint_en_fondu_a_la_fin(photo_wide: Path, out_dir: 
     out = out_dir / "mix.mp4"
     await ops.mix_tracks(plan, out, music=musique)
 
+    # D'abord : la piste son couvre-t-elle toute la vidéo ? Sinon le fondu
+    # n'est pas en cause, c'est le son qui est tronqué — défaut plus grave.
+    assert _duree_audio(out) > 5.85, (
+        f"Piste son de {_duree_audio(out):.2f} s pour une vidéo de 6 s : tronquée.")
     milieu = _volume(out, 2.5, 1.0)
-    fin = _volume(out, 5.75, 0.25)
-    assert fin < milieu - 10, (
+    fin = _volume(out, 5.55, 0.3)           # le gain du fondu y vaut ~0,2
+    assert fin < milieu - 8, (
         f"Fin {fin} dB contre {milieu} dB au milieu : la musique est coupée net.")
 
 

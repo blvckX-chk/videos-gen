@@ -472,13 +472,10 @@ async def mix_tracks(video_in: Path, out: Path, *, voice: Path | None = None,
     if voice_i is not None:
         fc.append(f"[{voice_i}:a]volume=1.0[vo]")
     if music_i is not None:
-        # La musique entre en fondu et sort en fondu : coupée net sur la
-        # dernière image, elle trahit un montage amateur dès la première écoute.
-        fondus = ""
-        if video_duration and video_duration > 3.0:
-            sortie = min(1.8, video_duration * 0.15)
-            fondus = (f",afade=t=in:d=0.6:curve=tri"
-                      f",afade=t=out:st={video_duration - sortie:.3f}:d={sortie:.3f}:curve=tri")
+        # La musique entre en fondu. Sa SORTIE se fait sur le mélange, après la
+        # normalisation (plus bas) : faite ici, `loudnorm` la compensait en
+        # partie (mesuré : 8 dB d'atténuation au lieu de ~14).
+        fondus = ",afade=t=in:d=0.6:curve=tri" if video_duration and video_duration > 3.0 else ""
         fc.append(f"[{music_i}:a]volume={music_volume}{fondus}[mus]")
         if voice_i is not None:
             # ducking : la voix pilote l'atténuation de la musique
@@ -503,6 +500,14 @@ async def mix_tracks(video_in: Path, out: Path, *, voice: Path | None = None,
             logger.info("Piste muette : normalisation de loudness ignorée (%s)",
                         video_in.name)
     loud = ",loudnorm=I=-14:TP=-1.5:LRA=11" if normalise else ""
+    # Fondu de fin sur le MÉLANGE, après la normalisation. `loudnorm` remonte
+    # les passages faibles pour tenir un volume constant : appliqué après le
+    # fondu de sortie de la musique, il l'écrasait (mesuré : 8 dB d'atténuation
+    # au lieu de ~14). Placé en dernier, rien ne peut plus le compenser — c'est
+    # la règle du mastering.
+    if music is not None and video_duration and video_duration > 3.0:
+        fin = min(1.8, video_duration * 0.15)
+        loud += f",afade=t=out:st={video_duration - fin:.3f}:d={fin:.3f}:curve=tri"
 
     if len(sources) > 1:
         fc.append(f"{''.join(sources)}amix=inputs={len(sources)}:"
