@@ -2,6 +2,7 @@ import React from "react";
 import { Composition, getInputProps } from "remotion";
 import { VideoComp } from "./Video";
 import type { Storyboard } from "./types";
+import { DEFAULT_MOTION, MotionComp, type MotionProps } from "./motion/Motion";
 
 const DEFAULT_STORY: Storyboard = {
   id: "demo",
@@ -46,6 +47,28 @@ export const RemotionRoot: React.FC = () => {
             width: w,
             height: h,
             props,
+          };
+        }}
+      />
+      {/* Habillage de marque : intro, outro, cartons, chiffres clés. */}
+      <Composition
+        id="Motion"
+        component={MotionComp}
+        defaultProps={DEFAULT_MOTION}
+        durationInFrames={75}
+        fps={30}
+        width={1080}
+        height={1920}
+        calculateMetadata={async ({ props }) => {
+          const p = { ...DEFAULT_MOTION, ...(props as MotionProps) };
+          const [fw, fh] = dimsFor(p.format);
+          const fps = p.fps || 30;
+          return {
+            durationInFrames: Math.max(15, Math.round(p.duration * fps)),
+            fps,
+            width: p.width ?? fw,
+            height: p.height ?? fh,
+            props: p,
           };
         }}
       />

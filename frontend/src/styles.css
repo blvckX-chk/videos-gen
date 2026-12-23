@@ -604,6 +604,26 @@ audio { filter: invert(0.92) hue-rotate(180deg); }
   font-size: 12px; }
 .clip-text::placeholder { color: var(--muted); opacity: .7; }
 
+/* Habillage de marque : boutons d'ajout, et cartes distinguées des plans
+   médias par un liseré d'accent — on doit voir d'un coup d'œil ce qui est
+   une image tournée et ce qui est un élément de marque. */
+.mt-motion-add { display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+  margin: 12px 0 10px; }
+.clip-motion { border-left: 3px solid var(--accent); }
+.clip-thumb-motion { display: grid; place-items: center; color: var(--accent);
+  font-size: 26px; font-weight: 700; background: var(--bg); }
+.motion-fields { display: flex; flex-direction: column; gap: 6px; }
+.motion-row { display: flex; gap: 8px; }
+.motion-row .motion-field:nth-child(2) { flex: 1; }
+.motion-row .motion-field:not(:nth-child(2)) { width: 88px; flex-shrink: 0; }
+.motion-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.motion-field span { font-size: 11px; color: var(--muted); }
+.motion-field input, .motion-field textarea { width: 100%; background: var(--bg);
+  border: 1px solid var(--border); color: var(--text); border-radius: 7px;
+  padding: 5px 8px; font: inherit; font-size: 12px; resize: vertical; }
+.motion-field input::placeholder, .motion-field textarea::placeholder {
+  color: var(--muted); opacity: .7; }
+
 /* Contrôle inline (durée par photo) */
 .field.small.inline { flex-direction: row; align-items: center; gap: 8px; }
 .field.small.inline input { width: 72px; background: var(--panel-2);

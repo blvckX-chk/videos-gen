@@ -338,6 +338,32 @@ async def concat_dissolve(parts: list[Path], durations: list[float], out: Path,
                                  varied=varied, fast=fast)
 
 
+def debuts_des_plans(durations: list[float], *, fondu: bool,
+                     d: float = DISSOLVE) -> list[float]:
+    """Instant où chaque plan commence dans la vidéo assemblée, en secondes.
+
+    Avec des fondus enchaînés, chaque plan chevauche le précédent : il commence
+    avant la fin de celui-ci. La formule est celle de `_dissolve_chain` — un
+    test vérifie qu'elles ne divergent pas, car des sous-titres masqués au
+    mauvais instant seraient pires que pas de masquage du tout.
+    """
+    if not durations:
+        return []
+    if not fondu or len(durations) == 1:
+        debuts, t = [], 0.0
+        for dur in durations:
+            debuts.append(round(t, 3))
+            t += dur
+        return debuts
+    debuts = [0.0]
+    acc = durations[0]
+    for i in range(1, len(durations)):
+        di = max(0.1, min(d, durations[i] / 2, durations[i - 1] / 2))
+        debuts.append(round(max(0.0, acc - di), 3))
+        acc = acc + durations[i] - di
+    return debuts
+
+
 async def _dissolve_chain(parts: list[Path], durations: list[float], out: Path,
                           *, fps: int, d: float, varied: bool = False,
                           offset_index: int = 0, fast: bool = False) -> float:

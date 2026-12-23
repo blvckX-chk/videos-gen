@@ -19,6 +19,22 @@ import pytest
 from app.montage import cache
 
 
+@pytest.fixture(autouse=True)
+def cache_isole(tmp_path: Path, monkeypatch) -> Path:
+    """Chaque test travaille dans un cache vide qui lui est propre.
+
+    Sans cela, ces tests voyaient les plans laissés par les autres fichiers de
+    la suite : un nettoyage plafonné à quelques octets devait alors tout vider,
+    et un test qui vide le cache pour « partir de zéro » effaçait ce dont un
+    test suivant avait besoin. Défaut révélé par l'arrivée de l'habillage, dont
+    les tests remplissent le cache juste avant ceux-ci.
+    """
+    dossier = tmp_path / "cache"
+    dossier.mkdir()
+    monkeypatch.setattr(cache, "cache_dir", lambda: dossier)
+    return dossier
+
+
 @pytest.fixture
 def source(tmp_path: Path) -> Path:
     p = tmp_path / "photo.jpg"

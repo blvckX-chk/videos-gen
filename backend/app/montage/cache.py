@@ -93,8 +93,12 @@ def lookup(key: str) -> Path | None:
     if not p.exists() or p.stat().st_size == 0:
         return None
     try:
-        now = time.time()
-        os.utime(p, (now, p.stat().st_mtime))
+        # En nanosecondes, et pas en secondes flottantes : réécrire la date de
+        # modification en flottant lui ferait perdre sa précision. Or cette date
+        # entre dans la clé des plans DÉRIVÉS d'une entrée du cache (un élément
+        # d'habillage rendu puis normalisé) : elle changerait à chaque lecture,
+        # et ces plans ne seraient jamais repris.
+        os.utime(p, ns=(time.time_ns(), p.stat().st_mtime_ns))
     except OSError:          # pragma: no cover — cache en lecture seule
         pass
     return p

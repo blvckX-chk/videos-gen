@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api.js";
 import MediaLibrary from "./MediaLibrary.jsx";
+import MotionFields, { MOTION_KINDS, nouvelHabillage } from "./MotionFields.jsx";
 
 const FORMATS = [
   { id: "9:16", label: "Vertical", hint: "TikTok · Reels" },
@@ -67,6 +68,23 @@ export default function MontageStudio() {
     }));
     setPicking(false);
   }
+  // Élément d'habillage : l'intro se place en tête, tout le reste à la fin
+  // (l'outro y a sa place ; cartons et chiffres se déplacent ensuite).
+  function addMotion(kind) {
+    const clip = {
+      media_id: null,
+      motion: nouvelHabillage(kind),
+      duration: MOTION_KINDS[kind].duree,
+      in_point: 0,
+      transition: "cut",
+      ken_burns: false,
+      text: null,
+    };
+    setTl((t) => ({
+      ...t,
+      clips: kind === "intro" ? [clip, ...t.clips] : [...t.clips, clip],
+    }));
+  }
   const patchClip = (i, patch) =>
     setTl((t) => ({ ...t, clips: t.clips.map((c, k) => (k === i ? { ...c, ...patch } : c)) }));
   const removeClip = (i) =>
@@ -81,6 +99,16 @@ export default function MontageStudio() {
     });
   }
 
+  // Une nouvelle proposition remplace les plans médias, jamais l'habillage :
+  // l'intro reste en tête, les autres éléments (cartons, chiffres, outro) sont
+  // gardés en fin. Relancer une proposition ne doit pas effacer le travail fait.
+  function avecHabillage(anciens, nouveaux) {
+    const tete = [];
+    for (const c of anciens) { if (c.motion) tete.push(c); else break; }
+    const reste = anciens.slice(tete.length).filter((c) => c.motion);
+    return [...tete, ...nouveaux, ...reste];
+  }
+
   // Proposition de départ : tous les visuels dans l'ordre d'import (ordre de
   // l'album), et non du plus récent au plus ancien comme la médiathèque.
   function proposeFromLibrary() {
@@ -90,7 +118,7 @@ export default function MontageStudio() {
       (a, b) => new Date(a.created_at) - new Date(b.created_at));
     setTl((t) => ({
       ...t,
-      clips: chrono.map((m) => ({
+      clips: avecHabillage(t.clips, chrono.map((m) => ({
         media_id: m.id,
         in_point: 0,
         duration: m.kind === "video"
@@ -99,7 +127,7 @@ export default function MontageStudio() {
         transition: "cut",
         ken_burns: m.kind !== "video",
         text: null,
-      })),
+      }))),
     }));
   }
 
@@ -116,14 +144,14 @@ export default function MontageStudio() {
         setTl((t) => ({
           ...t,
           name: sc.title || t.name,
-          clips: sc.clips.map((c) => ({
+          clips: avecHabillage(t.clips, sc.clips.map((c) => ({
             media_id: c.media_id,
             in_point: 0,
             duration: c.duration,
             transition: "cut",
             ken_burns: c.ken_burns,
             text: c.text || null,
-          })),
+          }))),
         }));
       }
       setCuration({ engine: sc.engine, rationale: sc.rationale, rejected: sc.rejected });
@@ -298,6 +326,15 @@ export default function MontageStudio() {
         </div>
       )}
 
+      <div className="mt-motion-add" role="group" aria-label="Ajouter un élément d'habillage">
+        <span className="muted small-text">Habillage :</span>
+        {Object.entries(MOTION_KINDS).map(([kind, k]) => (
+          <button key={kind} className="ghost small" onClick={() => addMotion(kind)}>
+            ＋ {k.label}
+          </button>
+        ))}
+      </div>
+
       {tl.clips.length === 0 ? (
         <p className="empty">
           Aucun plan. Clique « Proposer un montage » pour partir de ta médiathèque,
@@ -306,6 +343,32 @@ export default function MontageStudio() {
       ) : (
         <ol className="clip-list">
           {tl.clips.map((c, i) => {
+            if (c.motion) {
+              const k = MOTION_KINDS[c.motion.kind] || { label: c.motion.kind, icon: "◆" };
+              return (
+                <li key={`motion-${c.motion.kind}-${i}`} className="clip-card clip-motion">
+                  <span className="clip-num">{i + 1}</span>
+                  <div className="clip-thumb clip-thumb-motion" aria-hidden="true">{k.icon}</div>
+                  <div className="clip-body">
+                    <span className="clip-name">{k.label}</span>
+                    <div className="clip-controls">
+                      <label>durée
+                        <input type="number" min="1.4" max="15" step="0.1" value={c.duration}
+                          onChange={(e) => patchClip(i, { duration: Number(e.target.value) })} />
+                        s
+                      </label>
+                    </div>
+                    <MotionFields motion={c.motion}
+                      onChange={(motion) => patchClip(i, { motion })} />
+                  </div>
+                  <div className="clip-ops">
+                    <button className="ghost small" onClick={() => moveClip(i, -1)} disabled={i === 0} title="Monter">↑</button>
+                    <button className="ghost small" onClick={() => moveClip(i, 1)} disabled={i === tl.clips.length - 1} title="Descendre">↓</button>
+                    <button className="ghost small" onClick={() => removeClip(i)} title="Retirer">✕</button>
+                  </div>
+                </li>
+              );
+            }
             const m = byId(c.media_id);
             return (
               <li key={`${c.media_id}-${i}`} className="clip-card">

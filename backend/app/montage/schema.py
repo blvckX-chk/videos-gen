@@ -11,9 +11,10 @@ from enum import Enum
 from typing import Optional
 from uuid import uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from ..captions.schema import CaptionStyle
+from ..motion.schema import DUREE_MIN, MotionSpec
 
 
 class VideoFormat(str, Enum):
@@ -50,8 +51,10 @@ class TransitionStyle(str, Enum):
 
 
 class TimelineClip(BaseModel):
-    """Un plan : un média (photo ou vidéo) placé sur la timeline."""
-    media_id: str
+    """Un plan : un média (photo ou vidéo) OU un élément d'habillage de marque
+    (intro, outro, carton de titre, chiffre clé)."""
+    media_id: Optional[str] = None
+    motion: Optional[MotionSpec] = None
     #: point d'entrée dans le média source (vidéo uniquement), en secondes
     in_point: float = 0.0
     #: durée du plan sur la timeline, en secondes
@@ -61,6 +64,16 @@ class TimelineClip(BaseModel):
     text: Optional[str] = None
     #: léger zoom progressif (Ken Burns) — donne vie aux photos fixes
     ken_burns: bool = False
+
+    @model_validator(mode="after")
+    def _un_media_ou_un_habillage(self) -> "TimelineClip":
+        if (self.media_id is None) == (self.motion is None):
+            raise ValueError("Un plan porte soit un média, soit un élément "
+                             "d'habillage — exactement l'un des deux.")
+        if self.motion is not None and self.duration < DUREE_MIN:
+            raise ValueError(f"Un élément d'habillage dure au moins {DUREE_MIN} s : "
+                             "en dessous, sa chorégraphie n'a pas le temps de se poser.")
+        return self
 
 
 class Timeline(BaseModel):

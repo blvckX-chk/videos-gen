@@ -148,9 +148,43 @@ async def _synthesize_narration(text: str, out: Path) -> Path | None:
 
 
 # ------------------------------------------------- Préparation d'un plan --- #
+async def _preparer_habillage(index: int, clip, *, timeline: Timeline, work: Path,
+                              w: int, h: int, fps: int, fast: bool) -> tuple[Path, bool]:
+    """Élément d'habillage : rendu Remotion, puis normalisation comme tout plan.
+
+    La normalisation n'est pas superflue : elle aligne l'encodage sur celui des
+    autres plans (invariant I-01) et ajoute la piste de silence sans laquelle
+    les fondus enchaînés échouent (invariant I-03).
+    """
+    from ..motion import render as motion
+
+    source, _ = await motion.rendre(clip.motion, charte_id=timeline.charte_id,
+                                    format=timeline.format.value, w=w, h=h, fps=fps,
+                                    duree=clip.duration, travail=work)
+    params = dict(kind="motion", duration=round(clip.duration, 3),
+                  w=w, h=h, fps=fps, fast=fast)
+    key = cache.clip_key(source, **params)
+    deja = cache.lookup(key)
+    if deja is not None:
+        return deja, True
+    produit = work / f"{index:04d}.mp4"
+    # Le rendu est déjà au cadre exact : le recadrage « cover » est neutre, et
+    # évite le coût du fond flouté qui n'aurait rien à remplir.
+    await ops.normalize_video(source, produit, w=w, h=h, fps=fps,
+                              duration=clip.duration, fit="cover", fast=fast)
+    return cache.store(key, produit), False
+
+
 async def _preparer_plan(index: int, clip, *, work: Path, w: int, h: int,
-                         fps: int, fit: str, fast: bool) -> tuple[Path, bool]:
+                         fps: int, fit: str, fast: bool,
+                         timeline: Timeline | None = None) -> tuple[Path, bool]:
     """Normalise un plan, ou le reprend du cache. Renvoie (chemin, repris)."""
+    if clip.motion is not None:
+        if timeline is None:  # pragma: no cover — appel interne toujours complet
+            raise ValueError("Habillage sans timeline : format et charte inconnus.")
+        return await _preparer_habillage(index, clip, timeline=timeline, work=work,
+                                         w=w, h=h, fps=fps, fast=fast)
+
     media = media_store.get(clip.media_id)
     if media is None:
         raise ValueError(f"Média introuvable pour le plan {index + 1}.")
@@ -200,6 +234,17 @@ async def _preparer_plan(index: int, clip, *, work: Path, w: int, h: int,
 
 
 # --------------------------------------------------- Sous-titres animés --- #
+def _intervalles_habillage(timeline: Timeline) -> list[tuple[float, float]]:
+    """Intervalles où un élément d'habillage plein cadre est à l'écran."""
+    durees = [c.duration for c in timeline.clips]
+    fondu = timeline.transition_style in (TransitionStyle.VARIED,
+                                          TransitionStyle.DISSOLVE)
+    debuts = ops.debuts_des_plans(durees, fondu=fondu)
+    return [(debuts[i], debuts[i] + c.duration)
+            for i, c in enumerate(timeline.clips) if c.motion is not None]
+
+
+
 async def _preparer_sous_titres(job: MontageJob, timeline: Timeline, *,
                                 voice_path: Path | None, bed: Path, work: Path,
                                 w: int, h: int) -> Path | None:
@@ -239,6 +284,18 @@ async def _preparer_sous_titres(job: MontageJob, timeline: Timeline, *,
         job.notices.append(res.notice)
     if not res.words:
         return None
+
+    # Pas de sous-titres par-dessus un élément d'habillage plein cadre : c'est
+    # une composition typographique conçue pour être lue seule, et deux textes
+    # qui se disputent l'écran sont la marque d'un montage amateur.
+    masques = _intervalles_habillage(timeline)
+    mots = [m for m in res.words
+            if not any(a <= (m.start + m.end) / 2 < b for a, b in masques)]
+    if not mots:
+        job.notices.append("Sous-titres masqués : la voix off ne tombe que sur des "
+                           "éléments d'habillage, qui portent déjà leur propre texte.")
+        return None
+    res = res.model_copy(update={"words": mots})
 
     look = captions.look_depuis_charte(
         timeline.charte_id, CaptionLook(style=timeline.caption_style))
@@ -284,7 +341,8 @@ async def run_montage(job: MontageJob, timeline: Timeline,
         async def _un_plan(i: int, clip) -> None:
             async with verrou:
                 chemin, repris = await _preparer_plan(
-                    i, clip, work=work, w=w, h=h, fps=fps, fit=fit, fast=fast)
+                    i, clip, work=work, w=w, h=h, fps=fps, fit=fit, fast=fast,
+                    timeline=timeline)
             parts[i] = chemin
             job.clips_done += 1
             if repris:

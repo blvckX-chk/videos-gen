@@ -42,7 +42,7 @@ class CaptionLook(BaseModel):
     #: couleur du texte, #RRGGBB
     color: str = "#FFFFFF"
     #: couleur du mot prononcé, #RRGGBB — vermillon KORA par défaut
-    accent: str = "#E8432D"
+    accent: str = "#B8451F"
     #: contour, #RRGGBB
     outline: str = "#000000"
     #: position verticale du bas du texte, en fraction de la hauteur. 0,72 garde

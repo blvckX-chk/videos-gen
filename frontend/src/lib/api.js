@@ -28,10 +28,25 @@ function roleHeaders(extra = {}) {
 
 async function json(res) {
   if (!res.ok) {
-    const detail = await res.json().catch(() => ({}));
-    throw new Error(detail.detail || `Erreur ${res.status}`);
+    const corps = await res.json().catch(() => ({}));
+    throw new Error(messageErreur(corps.detail) || `Erreur ${res.status}`);
   }
   return res.json();
+}
+
+// Une erreur de validation (422) arrive en liste d'objets : sans ce
+// dépliage, l'utilisateur lirait « [object Object] » au lieu de « Un carton de
+// titre a besoin d'un titre ».
+function messageErreur(detail) {
+  if (!detail) return null;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((e) => String(e?.msg ?? e).replace(/^Value error,\s*/, ""))
+      .filter(Boolean)
+      .join(" · ");
+  }
+  return String(detail);
 }
 
 export const api = {
