@@ -78,7 +78,14 @@ async def render(req: RenderRequest,
     timeline.remove_watermark = req.remove_watermark
     timeline.watermark_text = req.watermark_text
     if req.charte_id is not None:
-        timeline.charte_id = req.charte_id
+        timeline.charte_id = req.charte_id or None
+    if timeline.charte_id:
+        from ..identity.charters import get_charte
+        if get_charte(timeline.charte_id) is None:
+            # Ignorée, elle donnerait une vidéo aux couleurs de KORA sans
+            # que personne ne s'en aperçoive avant la livraison.
+            raise HTTPException(422, "Charte introuvable : choisissez-en une "
+                                     "autre ou rendez sans charte.")
     timeline.touch()
     save_timeline(timeline)
 

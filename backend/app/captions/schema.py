@@ -39,6 +39,9 @@ class CaptionLook(BaseModel):
     style: CaptionStyle = CaptionStyle.POP
     #: police (nom de famille fontconfig)
     font: str = "DejaVu Sans"
+    #: gras demandé à libass ; faux avec une police de marque non grasse,
+    #: pour ne jamais épaissir artificiellement son dessin
+    bold: bool = True
     #: couleur du texte, #RRGGBB
     color: str = "#FFFFFF"
     #: couleur du mot prononcé, #RRGGBB — vermillon KORA par défaut

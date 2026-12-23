@@ -15,12 +15,14 @@ export type MotionTheme = {
   muted: string;
   /** couleur d'accent de la marque */
   accent: string;
-  /** police de la marque — doit être installée sur la machine de rendu */
+  /** police de la marque : fournie par `fontData`, sinon installée sur la machine */
   font: string;
   /** nom de la marque, affiché en logotype quand il n'y a pas de logo */
   brandName: string;
   /** logo en data URL, ou null */
   logo?: string | null;
+  /** police de la charte en data URL (TTF/OTF), chargée avant la 1re image */
+  fontData?: string | null;
 };
 
 /** Identité KORA v1.0 : vermillon sur noir, blanc cassé. */

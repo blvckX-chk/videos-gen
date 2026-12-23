@@ -129,4 +129,8 @@ def look_depuis_charte(charte_id: str | None, base: CaptionLook) -> CaptionLook:
         maj["accent"] = accent
     if charte.font:
         maj["font"] = charte.font
+    from ..identity.actifs import gras_de_la_charte
+    gras = gras_de_la_charte(charte)
+    if gras is not None:
+        maj["bold"] = gras
     return base.model_copy(update=maj)

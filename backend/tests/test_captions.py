@@ -261,8 +261,11 @@ def test_la_charte_impose_l_accent_et_la_police_jamais_la_couleur_du_texte(
     from app.identity import charters
 
     class _Charte:
+        id = "c1"
         palette = {"accent": "#1E90FF", "fg": "#222222"}
         font = "Montserrat"
+        font_file = None          # police système, pas de fichier envoyé
+        font_weight = None
 
     monkeypatch.setattr(charters, "get_charte", lambda cid: _Charte())
     look = captions.look_depuis_charte("c1", CaptionLook())

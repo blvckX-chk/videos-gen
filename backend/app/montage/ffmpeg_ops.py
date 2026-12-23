@@ -577,10 +577,19 @@ def _watermark_filter(text: str, height: int) -> str:
 _FONT_DIRS = ("/usr/share/fonts", "/usr/local/share/fonts")
 
 
+def option_sous_titres(nom: str, polices: str | None) -> str:
+    """Filtre libass pour un document ASS du dossier de travail."""
+    option = f"subtitles=filename={nom}"
+    if polices:
+        option += f":fontsdir={polices}"
+    return option
+
+
 async def burn_overlays(src: Path, out: Path, *, height: int,
                         watermark_text: str | None = None,
                         ass_path: Path | None = None,
                         ass_paths: list[Path] | None = None,
+                        fonts_dir: Path | None = None,
                         fast: bool = False) -> Path:
     """Incruste bandeaux, sous-titres animés et filigrane, en UNE seule passe.
 
@@ -601,12 +610,20 @@ async def burn_overlays(src: Path, out: Path, *, height: int,
         if any(p.parent != dossier for p in documents):
             raise ValueError("Les documents ASS d'une même passe doivent partager "
                              "un dossier.")
+        # La police de la charte (envoyée par le client) est COPIÉE dans le
+        # dossier de travail et désignée par un nom relatif, comme les
+        # documents : aucun chemin de stockage à échapper dans le graphe de
+        # filtres. Les polices du système restent trouvées par fontconfig.
         polices = next((d for d in _FONT_DIRS if Path(d).is_dir()), None)
+        if fonts_dir and fonts_dir.is_dir():
+            copie = dossier / "polices"
+            copie.mkdir(exist_ok=True)
+            for f in fonts_dir.iterdir():
+                if f.suffix.lower() in (".ttf", ".otf") and f.is_file():
+                    shutil.copyfile(f, copie / f.name)
+            polices = "polices"
         for doc in documents:
-            option = f"subtitles=filename={doc.name}"
-            if polices:
-                option += f":fontsdir={polices}"
-            filtres.append(option)
+            filtres.append(option_sous_titres(doc.name, polices))
     if watermark_text:
         filtres.append(_watermark_filter(watermark_text, height))
 

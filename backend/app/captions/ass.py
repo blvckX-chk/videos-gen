@@ -121,7 +121,7 @@ def construire(mots: list[CaptionWord], look: CaptionLook, w: int, h: int,
         f"Style: Caption,{_echapper(look.font).replace(',', ' ')},{taille},"
         f"{principale},{principale},{_couleur(look.outline)},"
         f"{_couleur(look.outline, alpha=0x70)},"
-        f"-1,0,0,0,100,100,0,0,1,{contour},{ombre},2,"
+        f"{-1 if look.bold else 0},0,0,0,100,100,0,0,1,{contour},{ombre},2,"
         f"{marge_lat},{marge_lat},{marge_bas},1\n\n"
         "[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, "

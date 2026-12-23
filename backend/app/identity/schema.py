@@ -50,6 +50,11 @@ class Charte(BaseModel):
     palette: dict[str, str]
     logo_url: Optional[str] = None
     font: Optional[str] = None
+    #: fichier de police envoyé (dans design/chartes/<id>/) — `font` porte
+    #: alors le nom de famille lu dans ce fichier
+    font_file: Optional[str] = None
+    #: graisse déclarée par ce fichier (OS/2), pour l'utiliser tel quel
+    font_weight: Optional[int] = None
     tone: Optional[str] = None
     #: texte de filigrane propre au client (si autorisé par le rôle)
     watermark_text: Optional[str] = None

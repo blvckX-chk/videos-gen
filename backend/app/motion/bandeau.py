@@ -47,7 +47,7 @@ def _taille(texte: str, largeur: float, maximum: float) -> float:
 def construire(bandeaux: list[tuple[float, float, LowerThird]], *, w: int, h: int,
                accent: str, font: str, fond: str = "#0A0A0A",
                texte: str = "#F1EBDF", secondaire: str = "#C9C1B4",
-               vertical: bool, avec_sous_titres: bool) -> str:
+               vertical: bool, avec_sous_titres: bool, gras: bool = True) -> str:
     """Document ASS de tous les bandeaux d'un montage.
 
     `bandeaux` : (début du plan, fin du plan, bandeau), en secondes, dans la
@@ -77,7 +77,7 @@ def construire(bandeaux: list[tuple[float, float, LowerThird]], *, w: int, h: in
         "Alignment, MarginL, MarginR, MarginV, Encoding\n"
         # BorderStyle 3 : boîte opaque peinte dans OutlineColour, bourrage = Outline.
         f"Style: LTNom,{police},{round(4.4 * k * u)},{_couleur(texte)},{_couleur(texte)},"
-        f"{plaque},{plaque},-1,0,0,0,100,100,0,0,3,{round(marge)},0,7,0,0,0,1\n"
+        f"{plaque},{plaque},{-1 if gras else 0},0,0,0,100,100,0,0,3,{round(marge)},0,7,0,0,0,1\n"
         f"Style: LTRole,{police},{round(3.2 * k * u)},{_couleur(secondaire)},"
         f"{_couleur(secondaire)},{plaque},{plaque},0,0,0,0,100,100,0,0,3,"
         f"{round(marge)},0,7,0,0,0,1\n\n"

@@ -335,17 +335,33 @@ def _preparer_bandeaux(timeline: Timeline, *, work: Path, w: int, h: int,
     from ..motion import bandeau
     from ..motion.render import theme_pour
 
+    from ..identity.actifs import gras_de_la_charte
+    from ..identity.charters import get_charte
+
     theme = theme_pour(timeline.charte_id)
+    gras = gras_de_la_charte(get_charte(timeline.charte_id)) if timeline.charte_id else None
     doc = bandeau.construire(
         bandeaux, w=w, h=h,
         accent=theme.get("accent", "#B8451F"),
         font=theme.get("font", "DejaVu Sans"),
         fond=theme.get("bg", "#0A0A0A"),
         texte=theme.get("fg", "#F1EBDF"),
-        vertical=h > w, avec_sous_titres=avec_sous_titres)
+        secondaire=theme.get("muted", "#C9C1B4"),
+        vertical=h > w, avec_sous_titres=avec_sous_titres,
+        gras=True if gras is None else gras)
     chemin = work / "bandeaux.ass"
     chemin.write_text(doc, encoding="utf-8")
     return chemin
+
+
+def _dossier_police(timeline: Timeline) -> Path | None:
+    """Dossier de la police envoyée avec la charte, pour libass."""
+    if not timeline.charte_id:
+        return None
+    from ..identity.actifs import chemin_police
+    from ..identity.charters import get_charte
+    fichier = chemin_police(get_charte(timeline.charte_id))
+    return fichier.parent if fichier else None
 
 
 # --------------------------------------------------- Sous-titres animés --- #
@@ -527,7 +543,8 @@ async def run_montage(job: MontageJob, timeline: Timeline,
             _avancer(job, "filigrane", 0.0, libelle=libelle)
             marked = work / "marked.mp4"
             await ops.burn_overlays(current, marked, height=h, watermark_text=wm,
-                                    ass_paths=documents, fast=fast)
+                                    ass_paths=documents, fast=fast,
+                                    fonts_dir=_dossier_police(timeline))
             current = marked
         _avancer(job, "filigrane", 1.0)
 

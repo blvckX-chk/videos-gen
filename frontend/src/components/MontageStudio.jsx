@@ -11,7 +11,10 @@ const FORMATS = [
   { id: "16:9", label: "Paysage", hint: "YouTube" },
 ];
 
+const CLE_CHARTE = "kora.montage.charte";
+
 const newTimeline = () => ({
+  charte_id: localStorage.getItem(CLE_CHARTE) || null,
   name: "Montage",
   format: "9:16",
   fps: 30,
@@ -39,6 +42,9 @@ export default function MontageStudio() {
   const [sorting, setSorting] = useState(false);
   const [role, setRole] = useState(null);
   const [noWatermark, setNoWatermark] = useState(false);
+  // Charte appliquée à l'habillage et aux sous-titres ; mémorisée entre deux
+  // visites, car on enchaîne souvent plusieurs vidéos d'une même marque.
+  const [chartes, setChartes] = useState([]);
   // Les sous-titres s'activent d'eux-mêmes dès qu'une voix off est écrite —
   // tant que l'utilisateur n'a pas décidé lui-même de la case.
   const [captionsTouched, setCaptionsTouched] = useState(false);
@@ -47,6 +53,15 @@ export default function MontageStudio() {
   useEffect(() => {
     api.media.list().then(setMedia).catch(() => {});
     api.identity.me().then((m) => setRole(m.role)).catch(() => {});
+    api.identity.chartes().then((liste) => {
+      setChartes(liste);
+      const memo = localStorage.getItem(CLE_CHARTE) || "";
+      // Une charte supprimée depuis ne doit pas faire échouer le rendu.
+      const valide = liste.some((c) => c.id === memo) ? memo : "";
+      if (!valide) localStorage.removeItem(CLE_CHARTE);
+      setTl((t) => ({ ...t, charte_id: liste.some((c) => c.id === t.charte_id)
+        ? t.charte_id : (valide || null) }));
+    }).catch(() => {});
     return () => clearInterval(poller.current);
   }, []);
 
@@ -237,6 +252,22 @@ export default function MontageStudio() {
           <span>Nom</span>
           <input type="text" value={tl.name}
             onChange={(e) => setTl({ ...tl, name: e.target.value })} />
+        </label>
+        <label className="field small">
+          <span>Charte</span>
+          <select value={tl.charte_id || ""}
+            onChange={(e) => {
+              const id = e.target.value;
+              if (id) localStorage.setItem(CLE_CHARTE, id); else localStorage.removeItem(CLE_CHARTE);
+              setTl({ ...tl, charte_id: id || null });
+            }}>
+            <option value="">KORA (par défaut)</option>
+            {chartes.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}{c.logo_url ? "" : " · sans logo"}{c.font_file ? "" : " · police système"}
+              </option>
+            ))}
+          </select>
         </label>
         <div className="field small">
           <span>Format</span>

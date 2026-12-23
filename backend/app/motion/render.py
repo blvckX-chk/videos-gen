@@ -88,6 +88,18 @@ def _logo_data_uri(logo_url: str | None) -> str | None:
     return f"data:{mime};base64,{base64.b64encode(fichier.read_bytes()).decode('ascii')}"
 
 
+def _hex_valide(v: object) -> bool:
+    return (isinstance(v, str) and len(v) == 7 and v.startswith("#")
+            and all(c in "0123456789abcdefABCDEF" for c in v[1:]))
+
+
+def melange(a: str, b: str, t: float) -> str:
+    """Couleur à `t` de `a` vers `b` (#RRGGBB)."""
+    ca = [int(a[i:i + 2], 16) for i in (1, 3, 5)]
+    cb = [int(b[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x + (y - x) * t):02X}" for x, y in zip(ca, cb))
+
+
 def theme_pour(charte_id: str | None) -> dict:
     """Thème de l'habillage depuis la charte ; thème KORA à défaut.
 
@@ -107,10 +119,19 @@ def theme_pour(charte_id: str | None) -> dict:
     correspondance = {"bg": p.get("bg1") or p.get("bg"), "bg2": p.get("bg2"),
                       "fg": p.get("fg"), "muted": p.get("muted"),
                       "accent": p.get("accent")}
-    theme = {k: v for k, v in correspondance.items()
-             if isinstance(v, str) and v.startswith("#")}
+    theme = {k: v for k, v in correspondance.items() if _hex_valide(v)}
+    # Une couleur absente se DÉRIVE de la charte plutôt que de retomber sur
+    # celle de KORA : un texte secondaire beige sur un bleu nuit de client
+    # trahirait l'outil au lieu de servir la marque.
+    if "bg" in theme and "fg" in theme:
+        theme.setdefault("muted", melange(theme["fg"], theme["bg"], 0.32))
+        theme.setdefault("bg2", melange(theme["bg"], theme["fg"], 0.07))
     if charte.font:
         theme["font"] = charte.font
+        from ..identity.actifs import police_data_uri
+        donnees = police_data_uri(charte)
+        if donnees:
+            theme["fontData"] = donnees
     if charte.name:
         theme["brandName"] = charte.name
     logo = _logo_data_uri(charte.logo_url)

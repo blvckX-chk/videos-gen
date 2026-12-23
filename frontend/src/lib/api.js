@@ -125,6 +125,13 @@ export const api = {
       }).then(json),
     deleteCharte: (id) =>
       fetch(`${BASE}/identity/chartes/${id}`, { method: "DELETE" }).then(json),
+    /** Logo (PNG/JPEG/WebP) ou police (TTF/OTF) d'une charte. */
+    uploadActif: (id, genre, file) => {
+      const fd = new FormData();
+      fd.append("file", file);
+      return fetch(`${BASE}/identity/chartes/${id}/${genre === "police" ? "font" : "logo"}`,
+        { method: "POST", body: fd }).then(json);
+    },
     proposeChartes: (req) =>
       fetch(`${BASE}/identity/chartes/propose`, {
         method: "POST",

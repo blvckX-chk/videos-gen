@@ -97,6 +97,9 @@ def test_la_charte_pilote_le_theme(monkeypatch) -> None:
                    "muted": "#8899AA", "accent": "#00A6A6", "accent2": "#FFB000"}
         font = "Montserrat"
         logo_url = None
+        id = "c1"
+        font_file = None
+        font_weight = None
 
     monkeypatch.setattr(charters, "get_charte", lambda cid: _Charte())
     theme = motion.theme_pour("c1")

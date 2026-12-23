@@ -655,3 +655,20 @@ audio { filter: invert(0.92) hue-rotate(180deg); }
 /* Composition musicale par IA : repliée par défaut, c'est une option payante. */
 .mt-generate { margin: 8px 0; }
 .mt-generate summary { cursor: pointer; color: var(--accent-2); padding: 4px 0; }
+
+/* ---- Charte saisie à la main : couleurs, contrastes, logo, police ---- */
+.charte-form { display: flex; flex-direction: column; gap: 12px; }
+.charte-couleurs { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.charte-couleur-saisie { display: flex; gap: 6px; align-items: center; }
+.charte-couleur-saisie input[type="color"] { width: 38px; height: 34px; padding: 2px; border-radius: 8px; flex: none; cursor: pointer; }
+.charte-couleur-saisie input[type="text"] { flex: 1; min-width: 0; font-family: ui-monospace, monospace; text-transform: uppercase; }
+.charte-couleur-saisie input.invalide { border-color: var(--negative, #E06B4F); }
+.charte-contrastes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.charte-contrastes li.ok { color: var(--positive, #6FC077); }
+.charte-contrastes li.alerte { color: var(--negative, #E06B4F); }
+.charte-card-edition { grid-column: 1 / -1; background: var(--surface, transparent); }
+.charte-logo { max-width: 100%; max-height: 56px; object-fit: contain; align-self: flex-start; }
+.charte-actifs { list-style: none; margin: 0; padding: 0; font-size: 12px; opacity: 0.9; display: flex; flex-direction: column; gap: 2px; }
+.charte-boutons { display: flex; flex-wrap: wrap; gap: 6px; }
+.charte-card .charte-boutons .ghost { margin-top: 0; background: rgba(0,0,0,0.35); color: #fff; border-color: rgba(255,255,255,0.3); }
+.bouton-fichier { cursor: pointer; display: inline-flex; align-items: center; }

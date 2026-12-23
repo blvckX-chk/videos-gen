@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, getRole, setRole, getAdminSecret, setAdminSecret } from "../lib/api.js";
+import CharteManuelle from "./CharteManuelle.jsx";
 
 const AMBIANCES = ["moderne", "chaleureux", "luxe", "dynamique", "nature", "sobre"];
 
@@ -60,6 +61,28 @@ export default function IdentityStudio() {
     await api.identity.createCharte(c);
     setProposals([]);
     refresh();
+  }
+
+  // Saisie / modification d'une charte existante
+  const [edition, setEdition] = useState(null);   // null | "nouvelle" | charte
+  const [envoiActif, setEnvoiActif] = useState(null);  // "<id>:logo" | "<id>:police"
+  // Le logo garde la même adresse quand on le remplace : ce compteur force
+  // le navigateur à recharger l'image au lieu d'afficher l'ancienne.
+  const [versionLogo, setVersionLogo] = useState(0);
+
+  async function envoyerActif(c, genre, fichier) {
+    if (!fichier) return;
+    setError(null); setEnvoiActif(`${c.id}:${genre}`);
+    try {
+      await api.identity.uploadActif(c.id, genre, fichier);
+      if (genre === "logo") setVersionLogo((v) => v + 1);
+      await refresh();
+    } catch (e) {
+      // Les messages du serveur nomment déjà souvent le fichier en cause.
+      const libelle = genre === "police" ? "Police" : "Logo";
+      setError(e.message.startsWith(libelle) ? e.message : `${libelle} : ${e.message}`);
+    }
+    finally { setEnvoiActif(null); }
   }
 
   async function removeCharte(id) {
@@ -138,6 +161,22 @@ export default function IdentityStudio() {
         </div>
       </section>
 
+      {/* -------------------------------------------------------- Saisir une charte */}
+      <section className="ds-section">
+        <h3>Saisir une charte existante</h3>
+        <p className="muted small-text">
+          La marque a déjà son identité ? Saisis ses couleurs, puis envoie son logo
+          et sa police sur la carte de la charte : le montage les appliquera aux
+          sous-titres, bandeaux, intro, cartons et outro.
+        </p>
+        {edition === "nouvelle" ? (
+          <CharteManuelle onAnnuler={() => setEdition(null)}
+            onEnregistree={() => { setEdition(null); refresh(); }} />
+        ) : (
+          <button className="ghost" onClick={() => setEdition("nouvelle")}>+ Saisir une charte</button>
+        )}
+      </section>
+
       {/* -------------------------------------------------------- Proposer une charte */}
       <section className="ds-section">
         <h3>Proposer une charte</h3>
@@ -177,17 +216,47 @@ export default function IdentityStudio() {
       <section className="ds-section">
         <h3>Chartes enregistrées</h3>
         {chartes.length === 0 ? (
-          <p className="muted small-text">Aucune charte. Propose-en une ci-dessus.</p>
+          <p className="muted small-text">Aucune charte. Saisis-en une ou fais-en proposer ci-dessus.</p>
         ) : (
           <div className="charte-grid">
-            {chartes.map((c) => (
-              <div key={c.id} className="charte-card" style={{ background: c.palette.bg1 }}>
-                <div className="charte-name" style={{ color: c.palette.fg }}>{c.name}</div>
-                {swatch(c)}
-                <div className="charte-tone" style={{ color: c.palette.muted }}>{c.tone}</div>
-                <button className="ghost small" onClick={() => removeCharte(c.id)}>Supprimer</button>
+            {chartes.map((c) => (edition && edition.id === c.id ? (
+              <div key={c.id} className="charte-card charte-card-edition">
+                <CharteManuelle existante={c} onAnnuler={() => setEdition(null)}
+                  onEnregistree={() => { setEdition(null); refresh(); }} />
               </div>
-            ))}
+            ) : (
+              <div key={c.id} className="charte-card" style={{ background: c.palette.bg1 }}>
+                {c.logo_url
+                  ? <img className="charte-logo" src={`${c.logo_url}?v=${versionLogo}`} alt={`Logo ${c.name}`} />
+                  : null}
+                <div className="charte-name" style={{ color: c.palette.fg, fontFamily: c.font || undefined }}>{c.name}</div>
+                {swatch(c)}
+                <div className="charte-tone" style={{ color: c.palette.muted || c.palette.fg }}>{c.tone}</div>
+                <ul className="charte-actifs" style={{ color: c.palette.fg }}>
+                  <li>{c.logo_url ? "✓ Logo" : "— Pas de logo (le nom s'affiche à sa place)"}</li>
+                  <li>{c.font_file
+                    ? <>✓ Police <b>{c.font}</b>{c.font_weight ? ` (graisse ${c.font_weight})` : ""}</>
+                    : c.font ? <>Police « {c.font} » non envoyée : rendu en DejaVu Sans</>
+                    : "— Police système (DejaVu Sans)"}</li>
+                </ul>
+                <div className="charte-boutons">
+                  <label className="ghost small bouton-fichier">
+                    {envoiActif === `${c.id}:logo` ? "Envoi…" : c.logo_url ? "Changer le logo" : "Envoyer le logo"}
+                    <input type="file" accept="image/png,image/jpeg,image/webp" hidden
+                      disabled={!!envoiActif}
+                      onChange={(e) => { envoyerActif(c, "logo", e.target.files[0]); e.target.value = ""; }} />
+                  </label>
+                  <label className="ghost small bouton-fichier">
+                    {envoiActif === `${c.id}:police` ? "Envoi…" : c.font_file ? "Changer la police" : "Envoyer la police"}
+                    <input type="file" accept=".ttf,.otf,font/ttf,font/otf" hidden
+                      disabled={!!envoiActif}
+                      onChange={(e) => { envoyerActif(c, "police", e.target.files[0]); e.target.value = ""; }} />
+                  </label>
+                  <button className="ghost small" onClick={() => setEdition(c)}>Modifier</button>
+                  <button className="ghost small" onClick={() => removeCharte(c.id)}>Supprimer</button>
+                </div>
+              </div>
+            )))}
           </div>
         )}
       </section>
