@@ -233,6 +233,87 @@ async def _preparer_plan(index: int, clip, *, work: Path, w: int, h: int,
     return cache.store(key, produit), False
 
 
+# ------------------------------------------------------------- Musique --- #
+#: Analyses rythmiques déjà faites, par fichier (identité, taille, date).
+_RYTHMES: dict[str, object] = {}
+
+
+async def _rythme(chemin: Path, duree_utile: float):
+    from ..music.beats import analyser
+    st = chemin.stat()
+    cle = f"{chemin}:{st.st_size}:{st.st_mtime_ns}:{int(duree_utile)}"
+    if cle not in _RYTHMES:
+        _RYTHMES[cle] = await analyser(chemin, duree_max=duree_utile)
+    return _RYTHMES[cle]
+
+
+async def _preparer_musique(job: MontageJob, timeline: Timeline):
+    """Vérifie la licence, prépare les crédits, cale les coupes sur le rythme.
+
+    Renvoie (chemin de la musique ou None, timeline — éventuellement une copie
+    aux durées recalées). Rien n'échoue ici : au pire, la musique est jouée
+    sans calage, et l'utilisateur sait pourquoi.
+    """
+    if not timeline.music_media_id:
+        return None, timeline
+    from ..music import licence, sync
+    from ..motion.schema import DUREE_MIN, DUREE_MIN_BANDEAU
+
+    m = media_store.get(timeline.music_media_id)
+    chemin = media_store.media_path(m.id, m.ext) if m is not None else None
+    if chemin is None or not chemin.exists():
+        job.notices.append("Musique introuvable dans la médiathèque : montage "
+                           "rendu sans musique.")
+        return None, timeline
+
+    verdict = licence.evaluer(m.license)
+    if verdict.alerte:
+        job.notices.append(verdict.alerte)
+    if verdict.attribution or m.author or m.license:
+        job.credits.append(licence.mention(m.name, m.author, m.license))
+
+    if not timeline.beat_sync or len(timeline.clips) < 2:
+        return chemin, timeline
+    _avancer(job, "plans", 0.0, libelle="Analyse du rythme")
+    try:
+        rythme = await _rythme(chemin, timeline.total_duration + 15)
+    except Exception:  # noqa: BLE001
+        logger.warning("Analyse du rythme impossible", exc_info=True)
+        job.notices.append("Coupes non calées : la musique n'a pas pu être analysée.")
+        return chemin, timeline
+    if not rythme.fiable:
+        job.notices.append("Coupes non calées : le rythme de cette musique n'est pas "
+                           "assez marqué pour s'y fier.")
+        return chemin, timeline
+
+    duree_musique = m.duration or rythme.duree
+    temps = sync.temps_etendus(rythme.temps, duree_musique,
+                               jusqua=timeline.total_duration + 5)
+    minimums, maximums = [], []
+    for c in timeline.clips:
+        minimums.append(DUREE_MIN if c.motion else
+                        DUREE_MIN_BANDEAU if c.lower_third else 0.6)
+        media = media_store.get(c.media_id) if c.media_id else None
+        if media is not None and media.kind == MediaKind.VIDEO and media.duration:
+            maximums.append(max(0.1, media.duration - c.in_point))
+        else:
+            maximums.append(float("inf"))
+    fondu = timeline.transition_style in (TransitionStyle.VARIED,
+                                          TransitionStyle.DISSOLVE)
+    durees = [c.duration for c in timeline.clips]
+    nouvelles = sync.caler(durees, temps, fondu=fondu,
+                           minimums=minimums, maximums=maximums)
+    if nouvelles == durees:
+        job.notices.append("Coupes non calées : aucun temps de la musique ne "
+                           "convenait aux durées demandées.")
+        return chemin, timeline
+    copie = timeline.model_copy(deep=True)
+    for clip, duree in zip(copie.clips, nouvelles):
+        clip.duration = duree
+    job.tempo_bpm = rythme.bpm
+    return chemin, copie
+
+
 # ------------------------------------------------- Bandeaux nom/fonction --- #
 def _debuts(timeline: Timeline) -> list[float]:
     """Début de chaque plan dans la vidéo assemblée (fondus compris)."""
@@ -355,6 +436,10 @@ async def run_montage(job: MontageJob, timeline: Timeline,
         job.clips_reused = 0
         _avancer(job, "plans", 0.0, libelle="Préparation des plans")
 
+        # 0) Musique : licence, crédits, et calage des passages sur ses temps.
+        #    Avant tout le reste : le calage change la durée des plans.
+        music_path, timeline = await _preparer_musique(job, timeline)
+
         w, h, fps = _dimensions(timeline, quality)
         fit = timeline.fit_mode.value
         total = len(timeline.clips)
@@ -418,13 +503,6 @@ async def run_montage(job: MontageJob, timeline: Timeline,
             _avancer(job, "audio", 0.0, libelle="Voix off")
             voice_path = await _synthesize_narration(timeline.narration,
                                                      work / "voice.wav")
-
-        music_path = None
-        if timeline.music_media_id:
-            m = media_store.get(timeline.music_media_id)
-            if m is not None:
-                p = media_store.media_path(m.id, m.ext)
-                music_path = p if p.exists() else None
 
         # Toujours mixer : même sans voix ni musique, on normalise le loudness.
         _avancer(job, "audio", 0.4, libelle="Mixage audio")

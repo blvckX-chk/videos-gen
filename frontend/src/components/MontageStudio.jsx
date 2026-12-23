@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api.js";
 import MediaLibrary from "./MediaLibrary.jsx";
 import MotionFields, { MOTION_KINDS, nouvelHabillage } from "./MotionFields.jsx";
+import MusicPanel from "./MusicPanel.jsx";
 
 const FORMATS = [
   { id: "9:16", label: "Vertical", hint: "TikTok · Reels" },
@@ -18,6 +19,7 @@ const newTimeline = () => ({
   clips: [],
   music_media_id: null,
   narration: "",
+  beat_sync: false,              // passages calés sur les temps de la musique
   captions: false,               // sous-titres animés
   caption_style: "pop",          // pop : le mot prononcé s'allume ; simple : sobre
   caption_uppercase: false,
@@ -467,6 +469,11 @@ export default function MontageStudio() {
           </select>
         </label>
       </div>
+      {tl.music_media_id && byId(tl.music_media_id) && (
+        <MusicPanel track={byId(tl.music_media_id)} beatSync={tl.beat_sync}
+          onBeatSync={(v) => setTl({ ...tl, beat_sync: v })}
+          onSaved={(m) => setMedia((all) => all.map((x) => (x.id === m.id ? m : x)))} />
+      )}
       <label className="field small">
         <span>Voix off (laisse vide pour aucune)</span>
         <textarea rows={2} value={tl.narration}
@@ -595,6 +602,24 @@ export default function MontageStudio() {
           {(job.notices || []).map((n, k) => (
             <div key={k} className="banner info" role="status">{n}</div>
           ))}
+          {job.status === "succeeded" && job.tempo_bpm && (
+            <p className="muted small-text">
+              {/* Pas de chiffre affiché : le détecteur peut lire un tempo à la
+                  moitié (120 lu 60). Les coupes restent sur de vrais temps, mais un
+                  nombre visiblement faux entamerait la confiance pour rien. */}
+              Passages calés sur les temps de la musique.
+            </p>
+          )}
+          {job.status === "succeeded" && (job.credits || []).length > 0 && (
+            <div className="mt-credits">
+              <strong className="small-text">À mentionner avec la vidéo</strong>
+              {job.credits.map((c, k) => <p key={k} className="small-text">{c}</p>)}
+              <button className="ghost small"
+                onClick={() => navigator.clipboard?.writeText(job.credits.join("\n"))}>
+                Copier les crédits
+              </button>
+            </div>
+          )}
           {job.status === "succeeded" && job.captions_source && (
             <p className="muted small-text">
               Sous-titres calés{" "}

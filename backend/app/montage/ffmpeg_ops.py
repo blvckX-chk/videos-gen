@@ -448,6 +448,7 @@ async def mix_tracks(video_in: Path, out: Path, *, voice: Path | None = None,
     comme le ferait un monteur. Sortie calée sur ‑14 LUFS (cible sociale)."""
     cmd: list[str] = ["ffmpeg", "-y", "-i", str(video_in)]
     idx = 1
+    video_duration = await duration_of(video_in)
 
     # Garde-fou : si la vidéo assemblée n'a pas de piste son (selon la version
     # de FFmpeg ou la nature des sources), on en fabrique une silencieuse.
@@ -471,7 +472,14 @@ async def mix_tracks(video_in: Path, out: Path, *, voice: Path | None = None,
     if voice_i is not None:
         fc.append(f"[{voice_i}:a]volume=1.0[vo]")
     if music_i is not None:
-        fc.append(f"[{music_i}:a]volume={music_volume}[mus]")
+        # La musique entre en fondu et sort en fondu : coupée net sur la
+        # dernière image, elle trahit un montage amateur dès la première écoute.
+        fondus = ""
+        if video_duration and video_duration > 3.0:
+            sortie = min(1.8, video_duration * 0.15)
+            fondus = (f",afade=t=in:d=0.6:curve=tri"
+                      f",afade=t=out:st={video_duration - sortie:.3f}:d={sortie:.3f}:curve=tri")
+        fc.append(f"[{music_i}:a]volume={music_volume}{fondus}[mus]")
         if voice_i is not None:
             # ducking : la voix pilote l'atténuation de la musique
             fc.append("[mus][vo]sidechaincompress=threshold=0.03:ratio=10:"
@@ -507,7 +515,6 @@ async def mix_tracks(video_in: Path, out: Path, *, voice: Path | None = None,
             "-c:v", "copy", *_AENC]
     # Bornage sur la durée réelle de la vidéo : les pistes ajoutées (silence,
     # musique bouclée) sont infinies et déborderaient sinon.
-    video_duration = await duration_of(video_in)
     cmd += ["-t", f"{video_duration:.3f}"] if video_duration else ["-shortest"]
     cmd += [*_MUX, str(out)]
     await _run(*cmd)

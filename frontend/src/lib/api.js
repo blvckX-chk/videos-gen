@@ -238,6 +238,13 @@ export const api = {
       return fetch(`${BASE}/media/upload`, { method: "POST", body: fd }).then(json);
     },
     del: (id) => fetch(`${BASE}/media/${id}`, { method: "DELETE" }).then(json),
+    // Auteur, licence, nom : la provenance qui décide du droit d'usage.
+    update: (id, meta) =>
+      fetch(`${BASE}/media/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(meta),
+      }).then(json),
   },
 
   // Tri et curation des photos (déterministe + vision Tchavi)

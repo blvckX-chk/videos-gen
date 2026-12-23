@@ -98,6 +98,8 @@ class Timeline(BaseModel):
     clips: list[TimelineClip] = []
     #: piste son : musique de fond (média audio de la médiathèque)
     music_media_id: Optional[str] = None
+    #: caler les passages entre plans sur les temps de la musique
+    beat_sync: bool = False
     #: narration : texte lu en voix off (synthétisé au rendu)
     narration: Optional[str] = None
     #: sous-titres animés — de la voix off si elle existe, sinon de la parole
@@ -167,6 +169,10 @@ class MontageJob(BaseModel):
     notices: list[str] = []
     #: d'où vient le calage des sous-titres (transcription | proportional)
     captions_source: Optional[str] = None
+    #: tempo sur lequel les coupes ont été calées, s'il y a lieu
+    tempo_bpm: Optional[float] = None
+    #: mentions obligatoires à faire figurer avec la vidéo (musique sous CC BY…)
+    credits: list[str] = []
     video_url: Optional[str] = None
     error: Optional[str] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

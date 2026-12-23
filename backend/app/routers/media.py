@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel, Field
 
 from ..media import service as svc
 from ..media import storage as store
@@ -40,6 +41,30 @@ async def upload(file: UploadFile = File(...),
         return svc.import_bytes(raw, name or (file.filename or "média"))
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+class MediaMeta(BaseModel):
+    """Provenance d'un média : ce qui décide si on a le droit de l'utiliser."""
+    author: str | None = Field(default=None, max_length=120)
+    license: str | None = Field(default=None, max_length=80)
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+
+
+@router.patch("/{media_id}", response_model=MediaItem)
+async def media_update(media_id: str, meta: MediaMeta) -> MediaItem:
+    """Renseigne l'auteur, la licence ou le nom d'un média déjà importé.
+
+    Sans cette route, l'alerte « licence non renseignée » n'aurait aucune
+    issue : la musique importée resterait sans licence pour toujours.
+    """
+    m = store.get(media_id)
+    if m is None:
+        raise HTTPException(404, "Média introuvable.")
+    champs = {k: (v.strip() or None) if isinstance(v, str) else v
+              for k, v in meta.model_dump(exclude_unset=True).items()}
+    if champs.get("name") is None:
+        champs.pop("name", None)            # un nom ne s'efface pas
+    return store.save(m.model_copy(update=champs))
 
 
 @router.delete("/{media_id}")

@@ -637,3 +637,17 @@ audio { filter: invert(0.92) hue-rotate(180deg); }
 .curation-note details { margin-top: 8px; }
 .curation-note summary { cursor: pointer; color: var(--muted); font-size: 12.5px; }
 .rejected-list { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 12px; }
+
+/* Musique : calage sur le rythme et licence, sous le choix du morceau. */
+.music-panel { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 4px;
+  padding: 12px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--panel-2); }
+.music-panel .banner { margin-bottom: 0; }
+.music-panel .motion-row .motion-field { flex: 1; width: auto; }
+
+/* Crédits obligatoires (musique sous CC BY…) : à reprendre avec la vidéo. */
+.mt-credits { display: flex; flex-direction: column; gap: 4px; margin: 10px 0;
+  padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--panel-2);
+  border-radius: 8px; }
+.mt-credits p { margin: 0; }
+.mt-credits button { align-self: flex-start; margin-top: 4px; }
