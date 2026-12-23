@@ -233,13 +233,42 @@ async def _preparer_plan(index: int, clip, *, work: Path, w: int, h: int,
     return cache.store(key, produit), False
 
 
+# ------------------------------------------------- Bandeaux nom/fonction --- #
+def _debuts(timeline: Timeline) -> list[float]:
+    """Début de chaque plan dans la vidéo assemblée (fondus compris)."""
+    fondu = timeline.transition_style in (TransitionStyle.VARIED,
+                                          TransitionStyle.DISSOLVE)
+    return ops.debuts_des_plans([c.duration for c in timeline.clips], fondu=fondu)
+
+
+def _preparer_bandeaux(timeline: Timeline, *, work: Path, w: int, h: int,
+                       avec_sous_titres: bool) -> Path | None:
+    """Écrit le document ASS des bandeaux nom/fonction, ou renvoie None."""
+    debuts = _debuts(timeline)
+    bandeaux = [(debuts[i], debuts[i] + c.duration, c.lower_third)
+                for i, c in enumerate(timeline.clips) if c.lower_third is not None]
+    if not bandeaux:
+        return None
+    from ..motion import bandeau
+    from ..motion.render import theme_pour
+
+    theme = theme_pour(timeline.charte_id)
+    doc = bandeau.construire(
+        bandeaux, w=w, h=h,
+        accent=theme.get("accent", "#B8451F"),
+        font=theme.get("font", "DejaVu Sans"),
+        fond=theme.get("bg", "#0A0A0A"),
+        texte=theme.get("fg", "#F1EBDF"),
+        vertical=h > w, avec_sous_titres=avec_sous_titres)
+    chemin = work / "bandeaux.ass"
+    chemin.write_text(doc, encoding="utf-8")
+    return chemin
+
+
 # --------------------------------------------------- Sous-titres animés --- #
 def _intervalles_habillage(timeline: Timeline) -> list[tuple[float, float]]:
     """Intervalles où un élément d'habillage plein cadre est à l'écran."""
-    durees = [c.duration for c in timeline.clips]
-    fondu = timeline.transition_style in (TransitionStyle.VARIED,
-                                          TransitionStyle.DISSOLVE)
-    debuts = ops.debuts_des_plans(durees, fondu=fondu)
+    debuts = _debuts(timeline)
     return [(debuts[i], debuts[i] + c.duration)
             for i, c in enumerate(timeline.clips) if c.motion is not None]
 
@@ -403,20 +432,22 @@ async def run_montage(job: MontageJob, timeline: Timeline,
         await ops.mix_tracks(bed, current, voice=voice_path, music=music_path)
         _avancer(job, "audio", 1.0)
 
-        # 4) Sous-titres animés : mots horodatés → document ASS
+        # 4) Sous-titres animés et bandeaux nom/fonction → documents ASS
         ass_path = await _preparer_sous_titres(job, timeline, voice_path=voice_path,
                                                bed=bed, work=work, w=w, h=h)
+        bandeaux = _preparer_bandeaux(timeline, work=work, w=w, h=h,
+                                      avec_sous_titres=ass_path is not None)
 
-        # 5) Sous-titres et filigrane, gravés dans l'image en une seule passe.
+        # 5) Bandeaux, sous-titres et filigrane, gravés en une seule passe.
         #    Le filigrane est décidé selon le rôle, jamais par le client.
         wm = _watermark_for(timeline)
-        if wm or ass_path:
-            libelle = ("Sous-titres et filigrane" if wm and ass_path
-                       else "Sous-titres" if ass_path else "Filigrane")
+        documents = [p for p in (bandeaux, ass_path) if p is not None]
+        if wm or documents:
+            libelle = "Incrustations" if documents else "Filigrane"
             _avancer(job, "filigrane", 0.0, libelle=libelle)
             marked = work / "marked.mp4"
             await ops.burn_overlays(current, marked, height=h, watermark_text=wm,
-                                    ass_path=ass_path, fast=fast)
+                                    ass_paths=documents, fast=fast)
             current = marked
         _avancer(job, "filigrane", 1.0)
 

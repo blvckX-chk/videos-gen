@@ -533,26 +533,33 @@ _FONT_DIRS = ("/usr/share/fonts", "/usr/local/share/fonts")
 async def burn_overlays(src: Path, out: Path, *, height: int,
                         watermark_text: str | None = None,
                         ass_path: Path | None = None,
+                        ass_paths: list[Path] | None = None,
                         fast: bool = False) -> Path:
-    """Incruste sous-titres animés et filigrane, en UNE seule passe.
+    """Incruste bandeaux, sous-titres animés et filigrane, en UNE seule passe.
 
-    Les deux sont gravés dans les pixels : un ré-encodage par surcouche
-    dégraderait l'image deux fois et doublerait le temps de cette étape.
-    L'ordre compte : le filigrane vient en dernier, donc au-dessus des
-    sous-titres — il ne doit jamais pouvoir être masqué.
+    Tout est gravé dans les pixels : un ré-encodage par surcouche dégraderait
+    l'image à chaque fois et multiplierait le temps de cette étape. L'ordre
+    compte — dans l'ordre des documents ASS fournis, puis le filigrane en
+    dernier, donc au-dessus de tout : il ne doit jamais pouvoir être masqué.
     """
+    documents = [p for p in ([ass_path] if ass_path else []) + list(ass_paths or [])
+                 if p is not None]
     filtres: list[str] = []
     dossier = None
-    if ass_path is not None:
+    if documents:
         # libass reçoit un nom de fichier simple, résolu depuis le dossier de
         # travail : aucun échappement de chemin à risque dans le graphe de
         # filtres (les deux-points et apostrophes d'un chemin y sont piégeux).
-        dossier = ass_path.parent
-        option = f"subtitles=filename={ass_path.name}"
+        dossier = documents[0].parent
+        if any(p.parent != dossier for p in documents):
+            raise ValueError("Les documents ASS d'une même passe doivent partager "
+                             "un dossier.")
         polices = next((d for d in _FONT_DIRS if Path(d).is_dir()), None)
-        if polices:
-            option += f":fontsdir={polices}"
-        filtres.append(option)
+        for doc in documents:
+            option = f"subtitles=filename={doc.name}"
+            if polices:
+                option += f":fontsdir={polices}"
+            filtres.append(option)
     if watermark_text:
         filtres.append(_watermark_filter(watermark_text, height))
 

@@ -26,6 +26,17 @@ DUREE_CONSEILLEE: dict[MotionKind, float] = {
 DUREE_MIN = 1.4
 
 
+#: Un bandeau doit rester lisible : entrée, lecture, sortie. En dessous, il
+#: passe trop vite pour qu'on lise le nom.
+DUREE_MIN_BANDEAU = 1.6
+
+
+class LowerThird(BaseModel):
+    """Bandeau nom / fonction posé sur un plan tourné (interview, témoignage)."""
+    name: str = Field(min_length=1, max_length=40)
+    role: Optional[str] = Field(default=None, max_length=50)
+
+
 class MotionSpec(BaseModel):
     """Contenu d'un élément d'habillage. Les champs utiles dépendent du type.
 

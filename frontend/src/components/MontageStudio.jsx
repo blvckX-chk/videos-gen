@@ -176,11 +176,24 @@ export default function MontageStudio() {
   // l'ordre et le rythme) ou "final" (le livrable).
   async function render(quality = "final") {
     if (!tl.clips.length) { setError("Ajoute au moins un plan."); return; }
+    const sansNom = tl.clips.findIndex((c) => c.lower_third && !c.lower_third.name.trim());
+    if (sansNom >= 0) {
+      setError(`Le bandeau du plan ${sansNom + 1} n'a pas de nom : renseigne-le ou décoche-le.`);
+      return;
+    }
     setError(null); setBusy(quality); setJob(null);
     clearInterval(poller.current);
     try {
       const payload = {
-        timeline: { ...tl, narration: tl.narration || null },
+        timeline: {
+          ...tl,
+          narration: tl.narration || null,
+          // Une fonction laissée vide n'est pas une fonction : on n'envoie rien.
+          clips: tl.clips.map((c) => (c.lower_third
+            ? { ...c, lower_third: { name: c.lower_third.name.trim(),
+                                     role: (c.lower_third.role || "").trim() || null } }
+            : c)),
+        },
         remove_watermark: noWatermark,
         quality,
       };
@@ -408,6 +421,29 @@ export default function MontageStudio() {
                   <input className="clip-text" type="text" value={c.text || ""}
                     placeholder="Titre incrusté sur ce plan (optionnel)"
                     onChange={(e) => patchClip(i, { text: e.target.value || null })} />
+                  <label className="clip-check">
+                    <input type="checkbox" checked={!!c.lower_third}
+                      onChange={(e) => patchClip(i, {
+                        lower_third: e.target.checked ? { name: "", role: "" } : null,
+                      })} />
+                    bandeau nom / fonction
+                  </label>
+                  {c.lower_third && (
+                    <div className="motion-row">
+                      <input className="clip-text" type="text" maxLength={40}
+                        placeholder="Nom" value={c.lower_third.name}
+                        aria-label={`Nom du bandeau, plan ${i + 1}`}
+                        onChange={(e) => patchClip(i, {
+                          lower_third: { ...c.lower_third, name: e.target.value },
+                        })} />
+                      <input className="clip-text" type="text" maxLength={50}
+                        placeholder="Fonction (optionnel)" value={c.lower_third.role || ""}
+                        aria-label={`Fonction du bandeau, plan ${i + 1}`}
+                        onChange={(e) => patchClip(i, {
+                          lower_third: { ...c.lower_third, role: e.target.value },
+                        })} />
+                    </div>
+                  )}
                 </div>
                 <div className="clip-ops">
                   <button className="ghost small" onClick={() => moveClip(i, -1)} disabled={i === 0} title="Monter">↑</button>

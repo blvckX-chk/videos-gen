@@ -14,7 +14,8 @@ from uuid import uuid4
 from pydantic import BaseModel, Field, model_validator
 
 from ..captions.schema import CaptionStyle
-from ..motion.schema import DUREE_MIN, MotionSpec
+from ..motion.schema import (DUREE_MIN, DUREE_MIN_BANDEAU, LowerThird,
+                             MotionSpec)
 
 
 class VideoFormat(str, Enum):
@@ -55,6 +56,8 @@ class TimelineClip(BaseModel):
     (intro, outro, carton de titre, chiffre clé)."""
     media_id: Optional[str] = None
     motion: Optional[MotionSpec] = None
+    #: bandeau nom / fonction affiché pendant ce plan
+    lower_third: Optional[LowerThird] = None
     #: point d'entrée dans le média source (vidéo uniquement), en secondes
     in_point: float = 0.0
     #: durée du plan sur la timeline, en secondes
@@ -73,6 +76,13 @@ class TimelineClip(BaseModel):
         if self.motion is not None and self.duration < DUREE_MIN:
             raise ValueError(f"Un élément d'habillage dure au moins {DUREE_MIN} s : "
                              "en dessous, sa chorégraphie n'a pas le temps de se poser.")
+        if self.lower_third is not None:
+            if self.motion is not None:
+                raise ValueError("Un bandeau nom/fonction se pose sur une image "
+                                 "tournée, pas sur un élément d'habillage.")
+            if self.duration < DUREE_MIN_BANDEAU:
+                raise ValueError(f"Un bandeau nom/fonction demande un plan d'au "
+                                 f"moins {DUREE_MIN_BANDEAU} s pour être lu.")
         return self
 
 
